@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://android.com"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft Green Outer Halo -->
+    <path
+        android:strokeColor="#333FB950"
+        android:strokeWidth="9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M24,62 C34,66 42,44 54,44 C66,44 72,56 82,53" />
+
+    <!-- Crisp Green Smooth Glucose Curve -->
+    <path
+        android:strokeColor="#3FB950"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M24,62 C34,66 42,44 54,44 C66,44 72,56 82,53" />
+
+    <!-- Glowing Endpoint Dot ("Now") -->
+    <path
+        android:fillColor="#44CBD5E1"
+        android:pathData="M82,53 m-6.5,0 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0" />
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M82,53 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+</vector>
