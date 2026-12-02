@@ -30,7 +30,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
     private val xdripReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            refreshData()
+            refreshData(claimCard = false)
         }
     }
 
@@ -41,17 +41,17 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         mediaSession = MediaSessionCompat(this, "XdripAutoMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
-                    // Manual refresh without claiming audio focus
-                    refreshData()
+                    // Pulse STATE_PLAYING briefly so Android Auto docks this card on the right
+                    refreshData(claimCard = true)
                 }
 
                 override fun onPause() {
-                    refreshData()
+                    refreshData(claimCard = true)
                 }
 
                 override fun onSkipToNext() {
                     currentTimeframe = currentTimeframe.next()
-                    publishMediaCard()
+                    publishMediaCard(pulsePlaying = true)
                 }
 
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
@@ -60,7 +60,8 @@ class XdripMediaService : MediaBrowserServiceCompat() {
                         "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
                         "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
                     }
-                    publishMediaCard()
+                    // Selecting an item from the browse list claims the Coolwalk card
+                    refreshData(claimCard = true)
                 }
             })
             isActive = true
@@ -68,7 +69,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
         sessionToken = mediaSession.sessionToken
 
-        // Listen for instant xDrip+ broadcasts
         val filter = IntentFilter().apply {
             addAction("com.eveningoutpost.dexdrip.BgEstimate")
             addAction("com.eveningoutpost.dexdrip.NEW_DATA")
@@ -106,20 +106,20 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         pollingJob?.cancel()
         pollingJob = serviceScope.launch {
             while (isActive) {
-                refreshData()
-                delay(60_000L) // 60-second heartbeat for age timer & resilience
+                refreshData(claimCard = false)
+                delay(60_000L)
             }
         }
     }
 
-    private fun refreshData() {
+    private fun refreshData(claimCard: Boolean) {
         serviceScope.launch {
             currentState = XdripRepository.fetchDashboardState()
-            publishMediaCard()
+            publishMediaCard(pulsePlaying = claimCard)
         }
     }
 
-    private fun publishMediaCard() {
+    private fun publishMediaCard(pulsePlaying: Boolean) {
         val latest = currentState.latest
         val titleLine: String
         val subtitleLine: String
@@ -151,18 +151,39 @@ class XdripMediaService : MediaBrowserServiceCompat() {
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
             .build()
 
-        // Expose Play (Refresh) and Next (Cycle Timeframe); omit Previous to keep UI clean
-        val playbackState = PlaybackStateCompat.Builder()
-            .setActions(
-                PlaybackStateCompat.ACTION_PLAY or
-                        PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                        PlaybackStateCompat.ACTION_SKIP_TO_NEXT
-            )
-            .setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f)
-            .build()
-
         mediaSession.setMetadata(metadata)
-        mediaSession.setPlaybackState(playbackState)
+
+        val actions = PlaybackStateCompat.ACTION_PLAY or
+                PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                PlaybackStateCompat.ACTION_PAUSE or
+                PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID
+
+        if (pulsePlaying) {
+            // Briefly report STATE_PLAYING so Android Auto binds this app to the Coolwalk right pane
+            mediaSession.setPlaybackState(
+                PlaybackStateCompat.Builder()
+                    .setActions(actions)
+                    .setState(PlaybackStateCompat.STATE_PLAYING, 0L, 1.0f)
+                    .build()
+            )
+            serviceScope.launch {
+                delay(350L)
+                mediaSession.setPlaybackState(
+                    PlaybackStateCompat.Builder()
+                        .setActions(actions)
+                        .setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f)
+                        .build()
+                )
+            }
+        } else {
+            mediaSession.setPlaybackState(
+                PlaybackStateCompat.Builder()
+                    .setActions(actions)
+                    .setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f)
+                    .build()
+            )
+        }
     }
 
     override fun onGetRoot(
