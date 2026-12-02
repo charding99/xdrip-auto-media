@@ -149,7 +149,9 @@ class XdripMediaService : MediaBrowserServiceCompat() {
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, titleLine)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitleLine)
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
+            .putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, bitmap)
             .build()
+
 
         mediaSession.setMetadata(metadata)
 
