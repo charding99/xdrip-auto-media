@@ -6,21 +6,21 @@ import kotlin.math.max
 object GlucoseGraphRenderer {
 
     internal const val SIZE = 600f
-    internal const val BG_COLOR = 0xFF0D1117.toInt()
-    internal const val CARD_COLOR = 0xFF161B22.toInt()
-    internal const val GREEN = 0xFF3FB950.toInt()
-    internal const val AMBER = 0xFFD29922.toInt()
-    internal const val RED = 0xFFF85149.toInt()
-    internal const val TEXT_PRIMARY = 0xFFF0F6FC.toInt()
-    internal const val TEXT_MUTED = 0xFF8B949E.toInt()
-    internal const val GRID_LINE = 0xFF30363D.toInt()
+    internal const val BG_COLOR = 0xFF101622.toInt()
+    internal const val CARD_COLOR = 0xFF1E2738.toInt()
+    internal const val GREEN = 0xFF4CE865.toInt()
+    internal const val AMBER = 0xFFFFBE2E.toInt()
+    internal const val RED = 0xFFFF5C57.toInt()
+    internal const val TEXT_PRIMARY = 0xFFFFFFFF.toInt()
+    internal const val TEXT_MUTED = 0xFFD0D7DE.toInt()
+    internal const val GRID_LINE = 0xFF58657A.toInt()
 
     fun render(state: DashboardState, timeframe: Timeframe): Bitmap {
         val bitmap = Bitmap.createBitmap(SIZE.toInt(), SIZE.toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(BG_COLOR)
 
-        val pad = 16f
+        val pad = 14f
         val topZoneBottom = SIZE * 0.35f
         val graphZoneTop = topZoneBottom + 10f
 
@@ -46,8 +46,8 @@ object GlucoseGraphRenderer {
 
     private fun drawWaitingState(canvas: Canvas, connected: Boolean) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = TEXT_MUTED
-            textSize = 28f
+            color = TEXT_PRIMARY
+            textSize = 30f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
@@ -69,17 +69,17 @@ object GlucoseGraphRenderer {
         val valueText = state.formatValue(latest.sgvMgdl)
         val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = statusColor
-            textSize = 96f
+            textSize = 100f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        val valX = pad + 24f
-        val valY = centerY + 34f
+        val valX = pad + 22f
+        val valY = centerY + 35f
         canvas.drawText(valueText, valX, valY, valPaint)
         val valWidth = valPaint.measureText(valueText)
 
         val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = statusColor
-            textSize = 54f
+            textSize = 56f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val arrowX = valX + valWidth + 16f
@@ -88,43 +88,43 @@ object GlucoseGraphRenderer {
         val deltaText = state.formatSignedDelta(latest.deltaMgdl)
         val deltaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = TEXT_PRIMARY
-            textSize = 30f
+            textSize = 32f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(deltaText, arrowX, centerY + 34f, deltaPaint)
+        canvas.drawText(deltaText, arrowX, centerY + 35f, deltaPaint)
 
         val ageMinutes = max(0L, (System.currentTimeMillis() - latest.timestampMs) / 60_000L)
         val isStale = ageMinutes > 10
         val ageText = "${ageMinutes}m ago"
 
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isStale) RED else 0xFF21262D.toInt()
+            color = if (isStale) RED else 0xFF2D3A4F.toInt()
         }
         val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = TEXT_PRIMARY
-            textSize = 24f
+            textSize = 25f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
-        val badgeW = 128f
-        val badgeH = 42f
-        val badgeRight = SIZE - pad - 20f
+        val badgeW = 132f
+        val badgeH = 44f
+        val badgeRight = SIZE - pad - 18f
         val badgeLeft = badgeRight - badgeW
-        val badgeTop = pad + 22f
+        val badgeTop = pad + 20f
         canvas.drawRoundRect(
             RectF(badgeLeft, badgeTop, badgeRight, badgeTop + badgeH),
-            21f, 21f, badgePaint
+            22f, 22f, badgePaint
         )
-        canvas.drawText(ageText, (badgeLeft + badgeRight) / 2f, badgeTop + 29f, badgeTextPaint)
+        canvas.drawText(ageText, (badgeLeft + badgeRight) / 2f, badgeTop + 30f, badgeTextPaint)
 
         val modePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = TEXT_MUTED
-            textSize = 24f
+            color = TEXT_PRIMARY
+            textSize = 25f
             textAlign = Paint.Align.RIGHT
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("Window: ${timeframe.label}", badgeRight, topBottom - 22f, modePaint)
+        canvas.drawText("Window: ${timeframe.label}", badgeRight, topBottom - 20f, modePaint)
     }
 
     private fun draw24hHeader(
@@ -137,19 +137,19 @@ object GlucoseGraphRenderer {
         val colWidth = (SIZE - pad * 2) / 3f
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = TEXT_MUTED
-            textSize = 22f
+            textSize = 23f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = TEXT_PRIMARY
-            textSize = 54f
+            textSize = 56f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
         val labelY = pad + 48f
-        val numY = topBottom - 34f
+        val numY = topBottom - 32f
 
         val c1 = pad + colWidth * 0.5f
         canvas.drawText("24H AVG", c1, labelY, labelPaint)
