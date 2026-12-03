@@ -15,7 +15,7 @@ import kotlinx.coroutines.*
 class MainActivity : AppCompatActivity() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var previewTimeframe = Timeframe.LIVE
+    private var previewTimeframe = Timeframe.TWO_HOUR_SIMPLE
 
     private lateinit var statusText: TextView
     private lateinit var previewImage: ImageView
@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         modeButton = Button(this).apply {
-            text = "Preview Mode: Live (Tap to Cycle)"
+            text = "Preview Mode: 2h Simple (Tap to Cycle)"
             setOnClickListener {
                 previewTimeframe = previewTimeframe.next()
                 text = "Preview Mode: ${previewTimeframe.label} (Tap to Cycle)"
