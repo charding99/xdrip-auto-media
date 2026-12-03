@@ -33,7 +33,10 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
     private val xdripReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (isCarConnected) refreshData(claimCard = false)
+            if (isCarConnected) {
+                // Reset the 5m 10s timer immediately when xDrip+ pushes new data
+                startPollingLoop()
+            }
         }
     }
 
@@ -52,8 +55,13 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
         mediaSession = MediaSessionCompat(this, "XdripAutoMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() = refreshData(claimCard = true)
-                override fun onPause() = refreshData(claimCard = true)
+                override fun onPlay() {
+                    serviceScope.launch { refreshAndPublish(claimCard = true, forceFull = true) }
+                }
+
+                override fun onPause() {
+                    serviceScope.launch { refreshAndPublish(claimCard = true, forceFull = false) }
+                }
 
                 override fun onSkipToNext() {
                     currentTimeframe = currentTimeframe.next()
@@ -67,7 +75,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
                         "v2_4h", "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
                         "v2_24h", "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
                     }
-                    refreshData(claimCard = true)
+                    serviceScope.launch { refreshAndPublish(claimCard = true, forceFull = false) }
                 }
             })
             isActive = true
@@ -134,18 +142,26 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         pollingJob?.cancel()
         pollingJob = serviceScope.launch {
             while (isActive && isCarConnected) {
-                refreshData(claimCard = false)
-                delay(60_000L)
+                refreshAndPublish(claimCard = false, forceFull = false)
+
+                val latestTs = currentState.latest?.timestampMs
+                val waitMs = if (latestTs != null && latestTs > 0L) {
+                    // Schedule next check for exact reading timestamp + 5m 10s (310,000 ms)
+                    val targetMs = latestTs + 310_000L
+                    val remaining = targetMs - System.currentTimeMillis()
+                    if (remaining > 5_000L) remaining else 60_000L // 60s retry if reading is overdue
+                } else {
+                    60_000L
+                }
+                delay(waitMs)
             }
         }
     }
 
-    private fun refreshData(claimCard: Boolean) {
-        serviceScope.launch {
-            currentState = XdripRepository.fetchDashboardState()
-            publishMediaCard(pulsePlaying = claimCard)
-            notifyChildrenChanged("root")
-        }
+    private suspend fun refreshAndPublish(claimCard: Boolean, forceFull: Boolean) {
+        currentState = XdripRepository.fetchDashboardState(forceFullRefresh = forceFull)
+        publishMediaCard(pulsePlaying = claimCard)
+        notifyChildrenChanged("root")
     }
 
     private fun publishMediaCard(pulsePlaying: Boolean) {
