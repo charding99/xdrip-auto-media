@@ -1,8 +1,6 @@
 package com.xdrip.automedia
 
-import android.content.Intent
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -23,13 +21,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        val svcIntent = Intent(this, XdripMediaService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(svcIntent)
-        } else {
-            startService(svcIntent)
-        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
