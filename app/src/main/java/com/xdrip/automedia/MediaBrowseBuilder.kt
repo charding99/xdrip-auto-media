@@ -1,11 +1,13 @@
 package com.xdrip.automedia
 
-import android.graphics.*
+import android.net.Uri
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaDescriptionCompat
 import kotlin.math.max
 
 object MediaBrowseBuilder {
+
+    private const val PKG = "com.xdrip.automedia"
 
     fun buildMenuItems(state: DashboardState): MutableList<MediaBrowserCompat.MediaItem> {
         val latest = state.latest
@@ -13,83 +15,52 @@ object MediaBrowseBuilder {
         val s4 = state.stats4h
         val s24 = state.stats24h
 
-        val liveSummaryTitle: String
-        val liveStatusColor: Int
-        if (!state.connected || latest == null) {
-            liveSummaryTitle = if (state.connected) "Waiting for CGM..." else "xDrip+ Offline"
-            liveStatusColor = 0xFFD8DEE9.toInt()
+        val liveTitle: String = if (!state.connected || latest == null) {
+            if (state.connected) "Waiting for CGM... [2h Simple]" else "xDrip+ Offline [2h Simple]"
         } else {
             val valStr = state.formatValue(latest.sgvMgdl)
             val arrow = state.directionArrow(latest.direction)
             val delta = state.formatSignedDelta(latest.deltaMgdl)
             val ageMin = max(0L, (System.currentTimeMillis() - latest.timestampMs) / 60_000L)
-            liveSummaryTitle = "$valStr $arrow ($delta) • ${ageMin}m ago"
-            liveStatusColor = GlucoseGraphRenderer.colorForGlucose(latest.sgvMgdl, state.settings)
+            "$valStr $arrow ($delta) • ${ageMin}m ago [Simple]"
         }
-
-        val liveBadgeText = if (latest != null && state.connected) state.formatValue(latest.sgvMgdl) else "--"
 
         return mutableListOf(
             buildItem(
                 id = "mode_2h_simple",
-                title = liveSummaryTitle,
+                title = liveTitle,
                 subtitle = "2h Simple • Current Reading & Graph",
-                icon = renderBadge(liveBadgeText, liveStatusColor)
+                resId = R.drawable.ic_launcher_foreground
             ),
             buildItem(
                 id = "mode_2h",
-                title = "2h Graph • 2h Avg: ${s2.avgDisplay}",
-                subtitle = "In Range: ${s2.tirPercent}% • Est. A1C: ${s2.gmiPercent}",
-                icon = renderBadge("2H", 0xFF3FB950.toInt())
+                title = "2h: Avg ${s2.avgDisplay} • TIR ${s2.tirPercent}% • GMI ${s2.gmiPercent}",
+                subtitle = "2-Hour Smooth Graph",
+                resId = R.drawable.ic_badge_2h
             ),
             buildItem(
                 id = "mode_4h",
-                title = "4h Graph • 4h Avg: ${s4.avgDisplay}",
-                subtitle = "In Range: ${s4.tirPercent}% • Est. A1C: ${s4.gmiPercent}",
-                icon = renderBadge("4H", 0xFF3FB950.toInt())
+                title = "4h: Avg ${s4.avgDisplay} • TIR ${s4.tirPercent}% • GMI ${s4.gmiPercent}",
+                subtitle = "4-Hour Smooth Graph",
+                resId = R.drawable.ic_badge_4h
             ),
             buildItem(
                 id = "mode_24h",
-                title = "24h Summary • TIR: ${s24.tirPercent}% • GMI: ${s24.gmiPercent}",
-                subtitle = "3-Day TIR: ${state.tir3d}% • 7-Day TIR: ${state.tir7d}%",
-                icon = renderBadge("24H", 0xFF3FB950.toInt())
+                title = "24h: TIR ${s24.tirPercent}% • GMI ${s24.gmiPercent} • 7d ${state.tir7d}%",
+                subtitle = "24h Avg: ${s24.avgDisplay} • 3d TIR: ${state.tir3d}%",
+                resId = R.drawable.ic_badge_24h
             )
         )
     }
 
-    private fun buildItem(id: String, title: String, subtitle: String, icon: Bitmap): MediaBrowserCompat.MediaItem {
+    private fun buildItem(id: String, title: String, subtitle: String, resId: Int): MediaBrowserCompat.MediaItem {
+        val iconUri = Uri.parse("android.resource://$PKG/$resId")
         val desc = MediaDescriptionCompat.Builder()
             .setMediaId(id)
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setIconBitmap(icon)
+            .setIconUri(iconUri)
             .build()
         return MediaBrowserCompat.MediaItem(desc, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE)
-    }
-
-    private fun renderBadge(label: String, accentColor: Int): Bitmap {
-        val size = 160
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF161B22.toInt() }
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentColor
-            style = Paint.Style.STROKE
-            strokeWidth = 6f
-        }
-        val rect = RectF(6f, 6f, size - 6f, size - 6f)
-        canvas.drawRoundRect(rect, 28f, 28f, bgPaint)
-        canvas.drawRoundRect(rect, 28f, 28f, borderPaint)
-
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentColor
-            textSize = if (label.length >= 4) 44f else 54f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val textY = (size / 2f) - ((textPaint.descent() + textPaint.ascent()) / 2f)
-        canvas.drawText(label, size / 2f, textY, textPaint)
-        return bmp
     }
 }
