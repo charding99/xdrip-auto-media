@@ -24,26 +24,22 @@ object XdripRepository {
 
             val latest = readings.first()
             val now = System.currentTimeMillis()
-            val ms24h = 24L * 60 * 60 * 1000
+            val ms2h = 2L * 3600_000L
+            val ms4h = 4L * 3600_000L
+            val ms24h = 24L * 3600_000L
             val ms3d = 3L * ms24h
             val ms7d = 7L * ms24h
-
-            val list24h = readings.filter { now - it.timestampMs <= ms24h }
-            val list3d = readings.filter { now - it.timestampMs <= ms3d }
-            val list7d = readings.filter { now - it.timestampMs <= ms7d }
-
-            val stats24h = computeStats(list24h, settings)
-            val tir3d = computeTir(list3d, settings)
-            val tir7d = computeTir(list7d, settings)
 
             DashboardState(
                 connected = true,
                 settings = settings,
                 latest = latest,
                 readings7d = readings,
-                stats24h = stats24h,
-                tir3d = tir3d,
-                tir7d = tir7d
+                stats2h = computeStats(readings.filter { now - it.timestampMs <= ms2h }, settings),
+                stats4h = computeStats(readings.filter { now - it.timestampMs <= ms4h }, settings),
+                stats24h = computeStats(readings.filter { now - it.timestampMs <= ms24h }, settings),
+                tir3d = computeTir(readings.filter { now - it.timestampMs <= ms3d }, settings),
+                tir7d = computeTir(readings.filter { now - it.timestampMs <= ms7d }, settings)
             )
         } catch (e: Exception) {
             DashboardState(connected = false)
@@ -69,17 +65,12 @@ object XdripRepository {
         var low = thresholds?.optDouble("bgLow", 70.0) ?: 70.0
         var high = thresholds?.optDouble("bgHigh", 180.0) ?: 180.0
 
-        // Normalize to mg/dL internally if xDrip reports thresholds in mmol/L
         if (isMmol && high < 35.0) {
             low *= 18.0182
             high *= 18.0182
         }
 
-        return XdripSettings(
-            isMmol = isMmol,
-            lowThresholdMgdl = low,
-            highThresholdMgdl = high
-        )
+        return XdripSettings(isMmol = isMmol, lowThresholdMgdl = low, highThresholdMgdl = high)
     }
 
     private fun parseReadings(raw: String): List<GlucoseReading> {
@@ -90,38 +81,22 @@ object XdripRepository {
             val sgv = item.optDouble("sgv", Double.NaN)
             val date = item.optLong("date", 0L)
             if (!sgv.isNaN() && date > 0L) {
-                val delta = if (item.has("delta") && !item.isNull("delta")) {
-                    item.optDouble("delta")
-                } else {
-                    null
-                }
-                list.add(
-                    GlucoseReading(
-                        timestampMs = date,
-                        sgvMgdl = sgv,
-                        direction = item.optString("direction", "Flat"),
-                        deltaMgdl = delta
-                    )
-                )
+                val delta = if (item.has("delta") && !item.isNull("delta")) item.optDouble("delta") else null
+                list.add(GlucoseReading(date, sgv, item.optString("direction", "Flat"), delta))
             }
         }
-        // Sort newest first, compute missing deltas from adjacent points if needed
         val sorted = list.sortedByDescending { it.timestampMs }
         return sorted.mapIndexed { idx, r ->
             if (r.deltaMgdl != null) r
             else if (idx + 1 < sorted.size && (r.timestampMs - sorted[idx + 1].timestampMs) <= 10 * 60_000L) {
                 r.copy(deltaMgdl = r.sgvMgdl - sorted[idx + 1].sgvMgdl)
-            } else {
-                r
-            }
+            } else r
         }
     }
 
     private fun computeTir(list: List<GlucoseReading>, settings: XdripSettings): Int {
         if (list.isEmpty()) return 0
-        val inRange = list.count {
-            it.sgvMgdl >= settings.lowThresholdMgdl && it.sgvMgdl <= settings.highThresholdMgdl
-        }
+        val inRange = list.count { it.sgvMgdl >= settings.lowThresholdMgdl && it.sgvMgdl <= settings.highThresholdMgdl }
         return Math.round((inRange * 100.0) / list.size).toInt()
     }
 
@@ -129,17 +104,8 @@ object XdripRepository {
         if (list.isEmpty()) return PeriodStats("--", 0, "--")
         val avgMgdl = list.map { it.sgvMgdl }.average()
         val tir = computeTir(list, settings)
-        // Standard GMI formula: 3.31 + (0.02392 * mean_glucose_mgdl)
         val gmi = 3.31 + (0.02392 * avgMgdl)
-        val avgDisplay = if (settings.isMmol) {
-            String.format("%.1f", avgMgdl / 18.0182)
-        } else {
-            Math.round(avgMgdl).toString()
-        }
-        return PeriodStats(
-            avgDisplay = avgDisplay,
-            tirPercent = tir,
-            gmiPercent = String.format("%.1f%%", gmi)
-        )
+        val avgDisplay = if (settings.isMmol) String.format("%.1f", avgMgdl / 18.0182) else Math.round(avgMgdl).toString()
+        return PeriodStats(avgDisplay, tir, String.format("%.1f%%", gmi))
     }
 }
