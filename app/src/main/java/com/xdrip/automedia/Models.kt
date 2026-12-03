@@ -1,14 +1,16 @@
 package com.xdrip.automedia
 
 enum class Timeframe(val label: String, val hours: Int) {
+    TWO_HOUR_SIMPLE("2h Simple", 2),
     TWO_HOURS("2h", 2),
     FOUR_HOURS("4h", 4),
     TWENTY_FOUR_HOURS("24h", 24);
 
     fun next(): Timeframe = when (this) {
+        TWO_HOUR_SIMPLE -> TWO_HOURS
         TWO_HOURS -> FOUR_HOURS
         FOUR_HOURS -> TWENTY_FOUR_HOURS
-        TWENTY_FOUR_HOURS -> TWO_HOURS
+        TWENTY_FOUR_HOURS -> TWO_HOUR_SIMPLE
     }
 }
 
