@@ -85,7 +85,7 @@ object GlucoseCurvePainter {
             textSize = 20f
         }
         val labels = when (timeframe) {
-            Timeframe.LIVE, Timeframe.TWO_HOURS -> listOf("-2h", "-1h 20m", "-40m", "Now")
+            Timeframe.TWO_HOUR_SIMPLE, Timeframe.TWO_HOURS -> listOf("-2h", "-1h 20m", "-40m", "Now")
             Timeframe.FOUR_HOURS -> listOf("-4h", "-2h 40m", "-1h 20m", "Now")
             Timeframe.TWENTY_FOUR_HOURS -> listOf("-24h", "-16h", "-8h", "Now")
         }
