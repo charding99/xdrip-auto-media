@@ -7,17 +7,17 @@
 
     <!-- Dark Slate Card Base -->
     <path
-        android:fillColor="#171E2C"
+        android:fillColor="#161B22"
         android:pathData="M0,0h108v108h-108z" />
 
-    <!-- Subtle Target Zone Band -->
+    <!-- Lighter In-Range Green Target Band -->
     <path
-        android:fillColor="#263FB950"
+        android:fillColor="#3856D364"
         android:pathData="M18,40h72v28h-72z" />
 
-    <!-- Dashed High/Low Reference Lines -->
+    <!-- Subtle High/Low Reference Lines -->
     <path
-        android:strokeColor="#475569"
+        android:strokeColor="#3B434E"
         android:strokeWidth="1.2"
         android:pathData="M18,40 L90,40 M18,68 L90,68" />
 </vector>
