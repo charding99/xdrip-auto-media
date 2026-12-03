@@ -4,16 +4,26 @@ import android.graphics.*
 
 object GlucoseGraphRenderer {
 
-    internal const val SIZE = 600f
-    internal const val BG_COLOR = 0xFF0E121A.toInt()       // Glare-free dark charcoal
-    internal const val CARD_COLOR = 0xFF171E2C.toInt()     // Subtle dark slate card
-    internal const val GREEN = 0xFF3FB950.toInt()          // Balanced natural green
-    internal const val AMBER = 0xFFE3A024.toInt()          // Warm muted amber
-    internal const val RED = 0xFFF05252.toInt()            // Softened coral red
-    internal const val TEXT_PRIMARY = 0xFFCBD5E1.toInt()   // Soft cool grey for primary text
-    internal const val TEXT_MUTED = 0xFF94A3B8.toInt()     // Muted slate grey for axis labels
-    internal const val GRID_LINE = 0xFF475569.toInt()      // Subtle slate grid
+    // internal const val SIZE = 600f
+    // internal const val BG_COLOR = 0xFF0E121A.toInt()       // Glare-free dark charcoal
+    // internal const val CARD_COLOR = 0xFF171E2C.toInt()     // Subtle dark slate card
+    // internal const val GREEN = 0xFF3FB950.toInt()          // Balanced natural green
+    // internal const val AMBER = 0xFFE3A024.toInt()          // Warm muted amber
+    // internal const val RED = 0xFFF05252.toInt()            // Softened coral red
+    // internal const val TEXT_PRIMARY = 0xFFCBD5E1.toInt()   // Soft cool grey for primary text
+    // internal const val TEXT_MUTED = 0xFF94A3B8.toInt()     // Muted slate grey for axis labels
+    // internal const val GRID_LINE = 0xFF475569.toInt()      // Subtle slate grid
 
+
+    internal const val BG_COLOR = 0xFF2C3545.toInt()       // Pre-scrim slate (dims to deep #161B23)
+    internal const val CARD_COLOR = 0xFF3B475C.toInt()     // Pre-scrim card (dims to rich #1E242E)
+    internal const val GREEN = 0xFF5CE675.toInt()          // Vivid emerald (dims to comfortable green)
+    internal const val AMBER = 0xFFFFCA45.toInt()          // Warm gold (dims to rich amber)
+    internal const val RED = 0xFFFF6B6B.toInt()            // Bright coral (dims to natural red)
+    internal const val TEXT_PRIMARY = 0xFFE2E8F0.toInt()   // Soft off-white (dims to cool silver-gray)
+    internal const val TEXT_MUTED = 0xFFCBD5E1.toInt()     // Light slate (dims to readable medium-gray)
+    internal const val GRID_LINE = 0xFF64748B.toInt()      // Crisp reference dashes
+    
     fun render(state: DashboardState, timeframe: Timeframe): Bitmap {
         val bitmap = Bitmap.createBitmap(SIZE.toInt(), SIZE.toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
