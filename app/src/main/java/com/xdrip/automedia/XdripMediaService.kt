@@ -25,7 +25,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var pollingJob: Job? = null
 
-    private var currentTimeframe = Timeframe.TWO_HOURS
+    private var currentTimeframe = Timeframe.LIVE
     private var currentState = DashboardState()
 
     private val xdripReceiver = object : BroadcastReceiver() {
@@ -41,7 +41,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         mediaSession = MediaSessionCompat(this, "XdripAutoMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
-                    // Pulse STATE_PLAYING briefly so Android Auto docks this card on the right
                     refreshData(claimCard = true)
                 }
 
@@ -56,11 +55,11 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
                     when (mediaId) {
+                        "mode_live" -> currentTimeframe = Timeframe.LIVE
                         "mode_2h" -> currentTimeframe = Timeframe.TWO_HOURS
                         "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
                         "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
                     }
-                    // Selecting an item from the browse list claims the Coolwalk card
                     refreshData(claimCard = true)
                 }
             })
@@ -127,6 +126,10 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         if (!currentState.connected || latest == null) {
             titleLine = if (currentState.connected) "Waiting for CGM data..." else "xDrip+ Web Service Offline"
             subtitleLine = "Enable Local Web Services in xDrip+ [${currentTimeframe.label}]"
+        } else if (currentTimeframe == Timeframe.LIVE) {
+            // Hide both bottom white text lines on the starting screen
+            titleLine = ""
+            subtitleLine = ""
         } else {
             val valStr = currentState.formatValue(latest.sgvMgdl)
             val arrow = currentState.directionArrow(latest.direction)
@@ -145,7 +148,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         val bitmap = GlucoseGraphRenderer.render(currentState, currentTimeframe)
 
         val metadata = MediaMetadataCompat.Builder()
-            .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, "xdrip_live_card")
+            .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, "xdrip_card_${System.currentTimeMillis()}")
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, titleLine)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitleLine)
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
@@ -160,7 +163,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
                 PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID
 
         if (pulsePlaying) {
-            // Briefly report STATE_PLAYING so Android Auto binds this app to the Coolwalk right pane
             mediaSession.setPlaybackState(
                 PlaybackStateCompat.Builder()
                     .setActions(actions)
@@ -199,6 +201,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         result: Result<MutableList<MediaBrowserCompat.MediaItem>>
     ) {
         val items = mutableListOf(
+            buildBrowseItem("mode_live", "Live Clean View (Default)", "Large readout + smooth graph without bottom text"),
             buildBrowseItem("mode_2h", "2-Hour Smooth Graph", "Live reading + 2h CGM trend"),
             buildBrowseItem("mode_4h", "4-Hour Smooth Graph", "Live reading + 4h CGM trend"),
             buildBrowseItem("mode_24h", "24-Hour Summary & Graph", "24h Avg, TIR %, GMI % + daily curve")
