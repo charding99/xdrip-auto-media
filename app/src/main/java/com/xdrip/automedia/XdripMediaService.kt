@@ -41,7 +41,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         mediaSession = MediaSessionCompat(this, "XdripAutoMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
-                    // Pulse STATE_PLAYING briefly so Android Auto docks this card on the right
                     refreshData(claimCard = true)
                 }
 
@@ -60,7 +59,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
                         "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
                         "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
                     }
-                    // Selecting an item from the browse list claims the Coolwalk card
                     refreshData(claimCard = true)
                 }
             })
@@ -145,13 +143,11 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         val bitmap = GlucoseGraphRenderer.render(currentState, currentTimeframe)
 
         val metadata = MediaMetadataCompat.Builder()
-            .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, "xdrip_live_card")
+            .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, "xdrip_card_${System.currentTimeMillis()}")
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, titleLine)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitleLine)
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
-            .putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, bitmap)
             .build()
-
 
         mediaSession.setMetadata(metadata)
 
@@ -162,7 +158,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
                 PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID
 
         if (pulsePlaying) {
-            // Briefly report STATE_PLAYING so Android Auto binds this app to the Coolwalk right pane
             mediaSession.setPlaybackState(
                 PlaybackStateCompat.Builder()
                     .setActions(actions)
