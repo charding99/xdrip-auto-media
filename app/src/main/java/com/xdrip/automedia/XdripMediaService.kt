@@ -66,10 +66,10 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
                     when (mediaId) {
-                        "v2_2h_simple", "mode_2h_simple" -> currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
-                        "v2_2h", "mode_2h" -> currentTimeframe = Timeframe.TWO_HOURS
-                        "v2_4h", "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
-                        "v2_24h", "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
+                        "v3_2h_simple", "v2_2h_simple", "mode_2h_simple" -> currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
+                        "v3_2h", "v2_2h", "mode_2h" -> currentTimeframe = Timeframe.TWO_HOURS
+                        "v3_4h", "v2_4h", "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
+                        "v3_24h", "v2_24h", "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
                     }
                     serviceScope.launch { refreshAndPublish(claimCard = true, forceFull = false) }
                 }
@@ -165,6 +165,14 @@ class XdripMediaService : MediaBrowserServiceCompat() {
     }
 
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot {
+        val isSuggestedOrRecent = rootHints?.getBoolean(BrowserRoot.EXTRA_SUGGESTED, false) == true ||
+                rootHints?.getBoolean(BrowserRoot.EXTRA_RECENT, false) == true
+
+        // Small right-hand "For you" panel gets static menu items with zero polling
+        if (isSuggestedOrRecent) {
+            return BrowserRoot("suggested_root", null)
+        }
+
         if (!isCarConnected) enterActiveCarMode()
         return BrowserRoot("root", null)
     }
@@ -173,6 +181,13 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         parentId: String,
         result: Result<MutableList<MediaBrowserCompat.MediaItem>>
     ) {
+        // Static clean labels + icons for the small right-hand "For you" screen (no network or polling)
+        if (parentId == "suggested_root") {
+            result.sendResult(MediaBrowseBuilder.buildStaticMenuItems())
+            return
+        }
+
+        // Larger left-hand browse screen keeps live readings & stats
         val now = System.currentTimeMillis()
         val maxAgeMs = 300_000L
 
