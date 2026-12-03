@@ -173,15 +173,35 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         parentId: String,
         result: Result<MutableList<MediaBrowserCompat.MediaItem>>
     ) {
-        if (currentState.connected && currentState.latest != null) {
+        val now = System.currentTimeMillis()
+        val maxAgeMs = 300_000L
+
+        if (currentState.connected && currentState.latest != null &&
+            (now - currentState.latest!!.timestampMs) <= maxAgeMs
+        ) {
             result.sendResult(MediaBrowseBuilder.buildMenuItems(currentState))
             return
         }
 
-        // Detach so we can fetch live xDrip+ data before returning the list
+        val cached = XdripRepository.lastGoodState
+        if (cached != null && cached.connected && cached.latest != null &&
+            (now - cached.latest.timestampMs) <= maxAgeMs
+        ) {
+            currentState = cached
+            result.sendResult(MediaBrowseBuilder.buildMenuItems(currentState))
+            return
+        }
+
         result.detach()
         serviceScope.launch {
-            currentState = XdripRepository.fetchDashboardState(forceFullRefresh = false)
+            repeat(3) { attempt ->
+                val fetched = XdripRepository.fetchDashboardState(forceFullRefresh = false)
+                if (fetched.connected && fetched.latest != null) {
+                    currentState = fetched
+                    return@repeat
+                }
+                if (attempt < 2) delay(600L)
+            }
             MediaCardPublisher.publish(
                 mediaSession,
                 serviceScope,
@@ -193,7 +213,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
             result.sendResult(MediaBrowseBuilder.buildMenuItems(currentState))
         }
     }
-
 
     override fun onDestroy() {
         CarConnection(this).type.removeObserver(carConnectionObserver)
