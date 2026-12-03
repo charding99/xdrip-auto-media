@@ -11,9 +11,9 @@ object GlucoseGraphRenderer {
     internal const val GREEN = 0xFF3FB950.toInt()
     internal const val AMBER = 0xFFD29922.toInt()
     internal const val RED = 0xFFF85149.toInt()
-    internal const val TEXT_PRIMARY = 0xFFF0F6FC.toInt()
-    internal const val TEXT_MUTED = 0xFF8B949E.toInt()
-    internal const val GRID_LINE = 0xFF30363D.toInt()
+    internal const val TEXT_PRIMARY = 0xFFD8DEE9.toInt()   // Very light cool grey
+    internal const val TEXT_MUTED = 0xFFB8C2CC.toInt()     // Soft light grey for labels
+    internal const val GRID_LINE = 0xFF3B434E.toInt()
 
     fun render(state: DashboardState, timeframe: Timeframe): Bitmap {
         val bitmap = Bitmap.createBitmap(SIZE.toInt(), SIZE.toInt(), Bitmap.Config.ARGB_8888)
