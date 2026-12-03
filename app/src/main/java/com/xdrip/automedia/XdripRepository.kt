@@ -9,37 +9,51 @@ import java.net.URL
 
 object XdripRepository {
     private const val BASE_URL = "http://127.0.0.1:17580"
+    private const val THIRTY_MIN_MS = 30L * 60_000L
 
-    suspend fun fetchDashboardState(): DashboardState = withContext(Dispatchers.IO) {
+    private var last7dFetchMs: Long = 0L
+    private var cachedTir3d: Int = 0
+    private var cachedTir7d: Int = 0
+
+    suspend fun fetchDashboardState(forceFullRefresh: Boolean = false): DashboardState = withContext(Dispatchers.IO) {
         try {
             val statusJson = fetchUrl("$BASE_URL/status.json")
-            val sgvJson = fetchUrl("$BASE_URL/sgv.json?count=2016")
-
             val settings = parseSettings(statusJson)
+            val now = System.currentTimeMillis()
+
+            // Refresh 7-day history (2016 readings) only every 30 minutes
+            val need7dRefresh = forceFullRefresh || (now - last7dFetchMs >= THIRTY_MIN_MS) || last7dFetchMs == 0L
+            val count = if (need7dRefresh) 2016 else 288
+            val sgvJson = fetchUrl("$BASE_URL/sgv.json?count=$count")
             val readings = parseReadings(sgvJson)
 
             if (readings.isEmpty()) {
                 return@withContext DashboardState(connected = true, settings = settings)
             }
 
-            val latest = readings.first()
-            val now = System.currentTimeMillis()
+            if (need7dRefresh) {
+                val ms3d = 3L * 24L * 3600_000L
+                val ms7d = 7L * 24L * 3600_000L
+                cachedTir3d = computeTir(readings.filter { now - it.timestampMs <= ms3d }, settings)
+                cachedTir7d = computeTir(readings.filter { now - it.timestampMs <= ms7d }, settings)
+                last7dFetchMs = now
+            }
+
             val ms2h = 2L * 3600_000L
             val ms4h = 4L * 3600_000L
             val ms24h = 24L * 3600_000L
-            val ms3d = 3L * ms24h
-            val ms7d = 7L * ms24h
+            val readings24h = readings.filter { now - it.timestampMs <= ms24h }
 
             DashboardState(
                 connected = true,
                 settings = settings,
-                latest = latest,
-                readings7d = readings,
-                stats2h = computeStats(readings.filter { now - it.timestampMs <= ms2h }, settings),
-                stats4h = computeStats(readings.filter { now - it.timestampMs <= ms4h }, settings),
-                stats24h = computeStats(readings.filter { now - it.timestampMs <= ms24h }, settings),
-                tir3d = computeTir(readings.filter { now - it.timestampMs <= ms3d }, settings),
-                tir7d = computeTir(readings.filter { now - it.timestampMs <= ms7d }, settings)
+                latest = readings.first(),
+                readings7d = readings24h, // Graph only ever needs up to 24h
+                stats2h = computeStats(readings24h.filter { now - it.timestampMs <= ms2h }, settings),
+                stats4h = computeStats(readings24h.filter { now - it.timestampMs <= ms4h }, settings),
+                stats24h = computeStats(readings24h, settings),
+                tir3d = cachedTir3d,
+                tir7d = cachedTir7d
             )
         } catch (e: Exception) {
             DashboardState(connected = false)
