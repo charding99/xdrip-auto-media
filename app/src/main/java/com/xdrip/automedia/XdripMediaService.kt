@@ -25,13 +25,19 @@ class XdripMediaService : MediaBrowserServiceCompat() {
     private var ageTickerJob: Job? = null
     private var isCarConnected = false
     private var isReceiverRegistered = false
+    private var lastFetchAttemptMs = 0L
+    private var consecutiveFailures = 0
 
     private var currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
     private var currentState = DashboardState()
 
     private val xdripReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (isCarConnected) startPollingLoop()
+            if (!isCarConnected) return
+            // Debounce back-to-back BgEstimate + NEW_DATA intents within 2 seconds
+            if (System.currentTimeMillis() - lastFetchAttemptMs < 2_000L) return
+            consecutiveFailures = 0
+            startPollingLoop()
         }
     }
 
@@ -52,6 +58,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
             val session = this
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
+                    consecutiveFailures = 0
                     serviceScope.launch { refreshAndPublish(claimCard = true, forceFull = true) }
                 }
 
@@ -83,6 +90,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
     private fun enterActiveCarMode() {
         isCarConnected = true
+        consecutiveFailures = 0
         MediaCardPublisher.resetCache()
         try {
             startForeground(101, buildNotification())
@@ -133,16 +141,24 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         pollingJob = serviceScope.launch {
             while (isActive && isCarConnected) {
                 refreshAndPublish(claimCard = false, forceFull = false)
-                val latestTs = currentState.latest?.timestampMs
-                val waitMs = if (latestTs != null && latestTs > 0L) {
-                    val remaining = (latestTs + 310_000L) - System.currentTimeMillis()
-                    if (remaining > 5_000L) remaining else 60_000L
-                } else {
-                    60_000L
-                }
-                delay(waitMs)
+                delay(computeNextDelayMs())
             }
         }
+    }
+
+    private fun computeNextDelayMs(): Long {
+        if (!currentState.connected || currentState.latest == null) {
+            consecutiveFailures++
+            return when {
+                consecutiveFailures == 1 -> 60_000L   // 1 min on first miss
+                consecutiveFailures == 2 -> 120_000L  // 2 min on second miss
+                else -> 300_000L                      // 5 min cap while offline
+            }
+        }
+        consecutiveFailures = 0
+        val latestTs = currentState.latest!!.timestampMs
+        val remaining = (latestTs + 310_000L) - System.currentTimeMillis()
+        return if (remaining > 5_000L) remaining else 60_000L
     }
 
     private fun startAgeTicker() {
@@ -159,6 +175,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
     }
 
     private suspend fun refreshAndPublish(claimCard: Boolean, forceFull: Boolean) {
+        lastFetchAttemptMs = System.currentTimeMillis()
         currentState = XdripRepository.fetchDashboardState(forceFullRefresh = forceFull)
         MediaCardPublisher.publish(mediaSession, serviceScope, currentState, currentTimeframe, pulsePlaying = claimCard, forceRender = claimCard)
         notifyChildrenChanged("root")
@@ -168,26 +185,19 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         val isSuggestedOrRecent = rootHints?.getBoolean(BrowserRoot.EXTRA_SUGGESTED, false) == true ||
                 rootHints?.getBoolean(BrowserRoot.EXTRA_RECENT, false) == true
 
-        // Small right-hand "For you" panel gets static menu items with zero polling
-        if (isSuggestedOrRecent) {
-            return BrowserRoot("suggested_root", null)
-        }
-
-        if (!isCarConnected) enterActiveCarMode()
-        return BrowserRoot("root", null)
+        // Never start background polling from onGetRoot(); CarConnection manages active car state
+        return if (isSuggestedOrRecent) BrowserRoot("suggested_root", null) else BrowserRoot("root", null)
     }
 
     override fun onLoadChildren(
         parentId: String,
         result: Result<MutableList<MediaBrowserCompat.MediaItem>>
     ) {
-        // Static clean labels + icons for the small right-hand "For you" screen (no network or polling)
         if (parentId == "suggested_root") {
             result.sendResult(MediaBrowseBuilder.buildStaticMenuItems())
             return
         }
 
-        // Larger left-hand browse screen keeps live readings & stats
         val now = System.currentTimeMillis()
         val maxAgeMs = 300_000L
 
