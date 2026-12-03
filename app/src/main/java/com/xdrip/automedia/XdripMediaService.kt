@@ -49,10 +49,10 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
                     when (mediaId) {
-                        "mode_2h_simple" -> currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
-                        "mode_2h" -> currentTimeframe = Timeframe.TWO_HOURS
-                        "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
-                        "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
+                        "v2_2h_simple", "mode_2h_simple" -> currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
+                        "v2_2h", "mode_2h" -> currentTimeframe = Timeframe.TWO_HOURS
+                        "v2_4h", "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
+                        "v2_24h", "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
                     }
                     refreshData(claimCard = true)
                 }
