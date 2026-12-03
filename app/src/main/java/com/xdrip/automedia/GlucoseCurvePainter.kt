@@ -48,10 +48,10 @@ object GlucoseCurvePainter {
             return plotBottom - ratio.coerceIn(0f, 1f) * plotH
         }
 
-        // Shaded Target Range Band
+        // Lighter, brighter shaded target range band
         val yHigh = mapY(highThresh)
         val yLow = mapY(lowThresh)
-        val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x243FB950 }
+        val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x3856D364 }
         canvas.drawRect(plotLeft, yHigh, plotRight, yLow, bandPaint)
 
         // Dashed Threshold Lines & Mid Grid Line
@@ -65,12 +65,12 @@ object GlucoseCurvePainter {
         canvas.drawLine(plotLeft, yLow, plotRight, yLow, dashPaint)
 
         val midGridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF21262D.toInt()
+            color = 0xFF262C36.toInt()
             strokeWidth = 1.5f
         }
         canvas.drawLine(plotLeft, (yHigh + yLow) / 2f, plotRight, (yHigh + yLow) / 2f, midGridPaint)
 
-        // Y-Axis Labels
+        // Very Light Grey Y-Axis Labels
         val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = GlucoseGraphRenderer.TEXT_MUTED
             textSize = 20f
@@ -79,7 +79,7 @@ object GlucoseCurvePainter {
         canvas.drawText(state.formatValue(highThresh), plotLeft - 10f, yHigh + 7f, axisPaint)
         canvas.drawText(state.formatValue(lowThresh), plotLeft - 10f, yLow + 7f, axisPaint)
 
-        // X-Axis Time Ticks
+        // Very Light Grey X-Axis Time Ticks
         val xTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = GlucoseGraphRenderer.TEXT_MUTED
             textSize = 20f
@@ -113,8 +113,14 @@ object GlucoseCurvePainter {
         }
         if (currentSeg.isNotEmpty()) segments.add(currentSeg)
 
-        // Smooth Multi-Color Cubic Bezier Curve (Zero intermediate dots)
-        val strokeW = if (timeframe == Timeframe.TWENTY_FOUR_HOURS) 4.0f else 5.5f
+        // Slightly larger smooth curve + soft outer halo (Zero intermediate dots)
+        val strokeW = if (timeframe == Timeframe.TWENTY_FOUR_HOURS) 5.0f else 6.8f
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokeW * 1.9f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
         val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = strokeW
@@ -139,6 +145,14 @@ object GlucoseCurvePainter {
                 val c1 = GlucoseGraphRenderer.colorForGlucose(seg[i].sgvMgdl, state.settings)
                 val c2 = GlucoseGraphRenderer.colorForGlucose(seg[i + 1].sgvMgdl, state.settings)
 
+                val haloC1 = (c1 and 0x00FFFFFF) or 0x26000000
+                val haloC2 = (c2 and 0x00FFFFFF) or 0x26000000
+
+                haloPaint.shader = LinearGradient(
+                    p1.x, p1.y, p2.x, p2.y,
+                    haloC1, haloC2,
+                    Shader.TileMode.CLAMP
+                )
                 linePaint.shader = LinearGradient(
                     p1.x, p1.y, p2.x, p2.y,
                     c1, c2,
@@ -149,16 +163,17 @@ object GlucoseCurvePainter {
                     moveTo(p1.x, p1.y)
                     cubicTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y)
                 }
+                canvas.drawPath(segmentPath, haloPaint)
                 canvas.drawPath(segmentPath, linePaint)
             }
         }
 
-        // Single Glowing White Endpoint Marker at "Now"
+        // Single Glowing Light-Grey Endpoint Marker at "Now"
         val lastPt = points.last()
         val nowX = mapX(lastPt.timestampMs)
         val nowY = mapY(lastPt.sgvMgdl)
 
-        canvas.drawCircle(nowX, nowY, 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55FFFFFF })
-        canvas.drawCircle(nowX, nowY, 6.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+        canvas.drawCircle(nowX, nowY, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x44D8DEE9 })
+        canvas.drawCircle(nowX, nowY, 7.0f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD8DEE9.toInt() })
     }
 }
