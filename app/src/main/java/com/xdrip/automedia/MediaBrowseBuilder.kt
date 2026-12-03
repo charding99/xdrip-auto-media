@@ -7,7 +7,7 @@ import kotlin.math.max
 
 object MediaBrowseBuilder {
 
-    private const val PKG = "com.xdrip.automedia"
+    private const val AUTHORITY = "content://com.xdrip.automedia.icons"
 
     fun buildMenuItems(state: DashboardState): MutableList<MediaBrowserCompat.MediaItem> {
         val latest = state.latest
@@ -26,35 +26,15 @@ object MediaBrowseBuilder {
         }
 
         return mutableListOf(
-            buildItem(
-                id = "mode_2h_simple",
-                title = liveTitle,
-                subtitle = "2h Simple • Current Reading & Graph",
-                resId = R.drawable.ic_launcher_foreground
-            ),
-            buildItem(
-                id = "mode_2h",
-                title = "2h: Avg ${s2.avgDisplay} • TIR ${s2.tirPercent}% • GMI ${s2.gmiPercent}",
-                subtitle = "2-Hour Smooth Graph",
-                resId = R.drawable.ic_badge_2h
-            ),
-            buildItem(
-                id = "mode_4h",
-                title = "4h: Avg ${s4.avgDisplay} • TIR ${s4.tirPercent}% • GMI ${s4.gmiPercent}",
-                subtitle = "4-Hour Smooth Graph",
-                resId = R.drawable.ic_badge_4h
-            ),
-            buildItem(
-                id = "mode_24h",
-                title = "24h: TIR ${s24.tirPercent}% • GMI ${s24.gmiPercent} • 7d ${state.tir7d}%",
-                subtitle = "24h Avg: ${s24.avgDisplay} • 3d TIR: ${state.tir3d}%",
-                resId = R.drawable.ic_badge_24h
-            )
+            buildItem("v2_2h_simple", liveTitle, "2h Simple • Current Reading & Graph", "LIVE"),
+            buildItem("v2_2h", "2h: Avg ${s2.avgDisplay} • TIR ${s2.tirPercent}% • GMI ${s2.gmiPercent}", "2-Hour Smooth Graph", "2H"),
+            buildItem("v2_4h", "4h: Avg ${s4.avgDisplay} • TIR ${s4.tirPercent}% • GMI ${s4.gmiPercent}", "4-Hour Smooth Graph", "4H"),
+            buildItem("v2_24h", "24h: TIR ${s24.tirPercent}% • GMI ${s24.gmiPercent} • 7d ${state.tir7d}%", "24h Avg: ${s24.avgDisplay} • 3d TIR: ${state.tir3d}%", "24H")
         )
     }
 
-    private fun buildItem(id: String, title: String, subtitle: String, resId: Int): MediaBrowserCompat.MediaItem {
-        val iconUri = Uri.parse("android.resource://$PKG/$resId")
+    private fun buildItem(id: String, title: String, subtitle: String, badgeKey: String): MediaBrowserCompat.MediaItem {
+        val iconUri = Uri.parse("$AUTHORITY/$badgeKey")
         val desc = MediaDescriptionCompat.Builder()
             .setMediaId(id)
             .setTitle(title)
