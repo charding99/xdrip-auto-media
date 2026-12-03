@@ -10,7 +10,6 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.support.v4.media.MediaBrowserCompat
-import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -40,13 +39,8 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
         mediaSession = MediaSessionCompat(this, "XdripAutoMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() {
-                    refreshData(claimCard = true)
-                }
-
-                override fun onPause() {
-                    refreshData(claimCard = true)
-                }
+                override fun onPlay() = refreshData(claimCard = true)
+                override fun onPause() = refreshData(claimCard = true)
 
                 override fun onSkipToNext() {
                     currentTimeframe = currentTimeframe.next()
@@ -84,20 +78,15 @@ class XdripMediaService : MediaBrowserServiceCompat() {
     private fun startForegroundNotification() {
         val channelId = "xdrip_auto_media_channel"
         val mgr = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(
-            channelId,
-            "xDrip Android Auto Sync",
-            NotificationManager.IMPORTANCE_LOW
+        mgr.createNotificationChannel(
+            NotificationChannel(channelId, "xDrip Android Auto Sync", NotificationManager.IMPORTANCE_LOW)
         )
-        mgr.createNotificationChannel(channel)
-
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("xDrip Auto Media Active")
             .setContentText("Syncing glucose graph to Android Auto")
             .setSmallIcon(R.drawable.ic_car_status)
             .setOngoing(true)
             .build()
-
         startForeground(101, notification)
     }
 
@@ -115,6 +104,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         serviceScope.launch {
             currentState = XdripRepository.fetchDashboardState()
             publishMediaCard(pulsePlaying = claimCard)
+            notifyChildrenChanged("root")
         }
     }
 
@@ -127,7 +117,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
             titleLine = if (currentState.connected) "Waiting for CGM data..." else "xDrip+ Web Service Offline"
             subtitleLine = "Enable Local Web Services in xDrip+ [${currentTimeframe.label}]"
         } else if (currentTimeframe == Timeframe.TWO_HOUR_SIMPLE) {
-            // Hide both bottom white text lines on the default 2h Simple screen
             titleLine = ""
             subtitleLine = ""
         } else {
@@ -137,94 +126,54 @@ class XdripMediaService : MediaBrowserServiceCompat() {
             val ageMin = max(0L, (System.currentTimeMillis() - latest.timestampMs) / 60_000L)
 
             titleLine = "$valStr $arrow ($delta) • ${ageMin}m ago [${currentTimeframe.label}]"
-            subtitleLine = if (currentTimeframe == Timeframe.TWENTY_FOUR_HOURS) {
-                "3d TIR: ${currentState.tir3d}%  •  7d TIR: ${currentState.tir7d}%"
-            } else {
-                val s = currentState.stats24h
-                "24h Avg: ${s.avgDisplay} • TIR: ${s.tirPercent}% • GMI: ${s.gmiPercent}"
+            subtitleLine = when (currentTimeframe) {
+                Timeframe.TWO_HOURS -> "2h Avg: ${currentState.stats2h.avgDisplay} • TIR: ${currentState.stats2h.tirPercent}% • GMI: ${currentState.stats2h.gmiPercent}"
+                Timeframe.FOUR_HOURS -> "4h Avg: ${currentState.stats4h.avgDisplay} • TIR: ${currentState.stats4h.tirPercent}% • GMI: ${currentState.stats4h.gmiPercent}"
+                Timeframe.TWENTY_FOUR_HOURS -> "3d TIR: ${currentState.tir3d}%  •  7d TIR: ${currentState.tir7d}%"
+                else -> ""
             }
         }
 
         val bitmap = GlucoseGraphRenderer.render(currentState, currentTimeframe)
-
         val metadata = MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, "xdrip_card_${System.currentTimeMillis()}")
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, titleLine)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitleLine)
             .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
             .build()
-
         mediaSession.setMetadata(metadata)
 
-        val actions = PlaybackStateCompat.ACTION_PLAY or
-                PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                PlaybackStateCompat.ACTION_PAUSE or
-                PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+        val actions = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
                 PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID
 
         if (pulsePlaying) {
             mediaSession.setPlaybackState(
-                PlaybackStateCompat.Builder()
-                    .setActions(actions)
-                    .setState(PlaybackStateCompat.STATE_PLAYING, 0L, 1.0f)
-                    .build()
+                PlaybackStateCompat.Builder().setActions(actions).setState(PlaybackStateCompat.STATE_PLAYING, 0L, 1.0f).build()
             )
             serviceScope.launch {
                 delay(350L)
                 mediaSession.setPlaybackState(
-                    PlaybackStateCompat.Builder()
-                        .setActions(actions)
-                        .setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f)
-                        .build()
+                    PlaybackStateCompat.Builder().setActions(actions).setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f).build()
                 )
             }
         } else {
             mediaSession.setPlaybackState(
-                PlaybackStateCompat.Builder()
-                    .setActions(actions)
-                    .setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f)
-                    .build()
+                PlaybackStateCompat.Builder().setActions(actions).setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f).build()
             )
         }
     }
 
-    override fun onGetRoot(
-        clientPackageName: String,
-        clientUid: Int,
-        rootHints: Bundle?
-    ): BrowserRoot {
-        return BrowserRoot("root", null)
-    }
+    override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot =
+        BrowserRoot("root", null)
 
-    override fun onLoadChildren(
-        parentId: String,
-        result: Result<MutableList<MediaBrowserCompat.MediaItem>>
-    ) {
-        val items = mutableListOf(
-            buildBrowseItem("mode_2h_simple", "2h Simple (Default)", "Readout + 2h graph without bottom text"),
-            buildBrowseItem("mode_2h", "2-Hour Smooth Graph", "Live reading + 2h CGM trend & stats"),
-            buildBrowseItem("mode_4h", "4-Hour Smooth Graph", "Live reading + 4h CGM trend & stats"),
-            buildBrowseItem("mode_24h", "24-Hour Summary & Graph", "24h Avg, TIR %, GMI % + daily curve")
-        )
-        result.sendResult(items)
-    }
-
-    private fun buildBrowseItem(id: String, title: String, subtitle: String): MediaBrowserCompat.MediaItem {
-        val desc = MediaDescriptionCompat.Builder()
-            .setMediaId(id)
-            .setTitle(title)
-            .setSubtitle(subtitle)
-            .build()
-        return MediaBrowserCompat.MediaItem(desc, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE)
-    }
+    override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) =
+        result.sendResult(MediaBrowseBuilder.buildMenuItems(currentState))
 
     override fun onDestroy() {
         pollingJob?.cancel()
         serviceScope.cancel()
-        try {
-            unregisterReceiver(xdripReceiver)
-        } catch (_: Exception) {
-        }
+        try { unregisterReceiver(xdripReceiver) } catch (_: Exception) {}
         mediaSession.release()
         super.onDestroy()
     }
