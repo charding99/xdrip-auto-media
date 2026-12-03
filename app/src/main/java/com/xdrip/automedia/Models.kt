@@ -38,16 +38,15 @@ data class DashboardState(
     val settings: XdripSettings = XdripSettings(),
     val latest: GlucoseReading? = null,
     val readings7d: List<GlucoseReading> = emptyList(),
+    val stats2h: PeriodStats = PeriodStats("--", 0, "--"),
+    val stats4h: PeriodStats = PeriodStats("--", 0, "--"),
     val stats24h: PeriodStats = PeriodStats("--", 0, "--"),
     val tir3d: Int = 0,
     val tir7d: Int = 0
 ) {
     fun formatValue(mgdl: Double): String {
-        return if (settings.isMmol) {
-            String.format("%.1f", mgdl / 18.0182)
-        } else {
-            Math.round(mgdl).toString()
-        }
+        return if (settings.isMmol) String.format("%.1f", mgdl / 18.0182)
+        else Math.round(mgdl).toString()
     }
 
     fun formatSignedDelta(deltaMgdl: Double?): String {
