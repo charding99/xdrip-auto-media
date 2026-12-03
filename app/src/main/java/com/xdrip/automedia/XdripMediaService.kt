@@ -49,6 +49,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         )
 
         mediaSession = MediaSessionCompat(this, "XdripAutoMediaSession").apply {
+            val session = this
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
                     serviceScope.launch { refreshAndPublish(claimCard = true, forceFull = true) }
@@ -60,7 +61,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
                 override fun onSkipToNext() {
                     currentTimeframe = currentTimeframe.next()
-                    MediaCardPublisher.publish(mediaSession, serviceScope, currentState, currentTimeframe, pulsePlaying = true, forceRender = true)
+                    MediaCardPublisher.publish(session, serviceScope, currentState, currentTimeframe, pulsePlaying = true, forceRender = true)
                 }
 
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
