@@ -10,21 +10,19 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.support.v4.media.MediaBrowserCompat
-import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
-import android.support.v4.media.session.PlaybackStateCompat
 import androidx.car.app.connection.CarConnection
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Observer
 import androidx.media.MediaBrowserServiceCompat
 import kotlinx.coroutines.*
-import kotlin.math.max
 
 class XdripMediaService : MediaBrowserServiceCompat() {
 
     private lateinit var mediaSession: MediaSessionCompat
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var pollingJob: Job? = null
+    private var ageTickerJob: Job? = null
     private var isCarConnected = false
     private var isReceiverRegistered = false
 
@@ -33,24 +31,22 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
     private val xdripReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (isCarConnected) {
-                startPollingLoop()
-            }
+            if (isCarConnected) startPollingLoop()
         }
     }
 
     private val carConnectionObserver = Observer<Int> { connectionState ->
         val connected = connectionState == CarConnection.CONNECTION_TYPE_PROJECTION
-        if (connected && !isCarConnected) {
-            enterActiveCarMode()
-        } else if (!connected && isCarConnected) {
-            enterSleepMode()
-        }
+        if (connected && !isCarConnected) enterActiveCarMode()
+        else if (!connected && isCarConnected) enterSleepMode()
     }
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        val mgr = getSystemService(NotificationManager::class.java)
+        mgr.createNotificationChannel(
+            NotificationChannel("xdrip_auto_media_channel", "xDrip Android Auto Sync", NotificationManager.IMPORTANCE_LOW)
+        )
 
         mediaSession = MediaSessionCompat(this, "XdripAutoMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
@@ -64,7 +60,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
                 override fun onSkipToNext() {
                     currentTimeframe = currentTimeframe.next()
-                    publishMediaCard(pulsePlaying = true)
+                    MediaCardPublisher.publish(mediaSession, serviceScope, currentState, currentTimeframe, pulsePlaying = true, forceRender = true)
                 }
 
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
@@ -81,16 +77,15 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         }
 
         sessionToken = mediaSession.sessionToken
-
         CarConnection(this).type.observeForever(carConnectionObserver)
     }
 
     private fun enterActiveCarMode() {
         isCarConnected = true
+        MediaCardPublisher.resetCache()
         try {
             startForeground(101, buildNotification())
         } catch (_: Exception) {
-            // Prevents ForegroundServiceStartNotAllowedException when Android Auto probes while locked
         }
 
         if (!isReceiverRegistered) {
@@ -107,32 +102,21 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         }
 
         startPollingLoop()
+        startAgeTicker()
     }
 
     private fun enterSleepMode() {
         isCarConnected = false
         pollingJob?.cancel()
         pollingJob = null
+        ageTickerJob?.cancel()
+        ageTickerJob = null
 
         if (isReceiverRegistered) {
-            try {
-                unregisterReceiver(xdripReceiver)
-            } catch (_: Exception) {
-            }
+            try { unregisterReceiver(xdripReceiver) } catch (_: Exception) {}
             isReceiverRegistered = false
         }
-
-        try {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun createNotificationChannel() {
-        val mgr = getSystemService(NotificationManager::class.java)
-        mgr.createNotificationChannel(
-            NotificationChannel("xdrip_auto_media_channel", "xDrip Android Auto Sync", NotificationManager.IMPORTANCE_LOW)
-        )
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
     }
 
     private fun buildNotification(): Notification =
@@ -148,11 +132,9 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         pollingJob = serviceScope.launch {
             while (isActive && isCarConnected) {
                 refreshAndPublish(claimCard = false, forceFull = false)
-
                 val latestTs = currentState.latest?.timestampMs
                 val waitMs = if (latestTs != null && latestTs > 0L) {
-                    val targetMs = latestTs + 310_000L
-                    val remaining = targetMs - System.currentTimeMillis()
+                    val remaining = (latestTs + 310_000L) - System.currentTimeMillis()
                     if (remaining > 5_000L) remaining else 60_000L
                 } else {
                     60_000L
@@ -162,66 +144,23 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         }
     }
 
-    private suspend fun refreshAndPublish(claimCard: Boolean, forceFull: Boolean) {
-        currentState = XdripRepository.fetchDashboardState(forceFullRefresh = forceFull)
-        publishMediaCard(pulsePlaying = claimCard)
-        notifyChildrenChanged("root")
+    private fun startAgeTicker() {
+        ageTickerJob?.cancel()
+        ageTickerJob = serviceScope.launch {
+            while (isActive && isCarConnected) {
+                delay(60_000L)
+                if (currentState.connected && currentState.latest != null) {
+                    MediaCardPublisher.publish(mediaSession, serviceScope, currentState, currentTimeframe, pulsePlaying = false, forceRender = false)
+                    notifyChildrenChanged("root")
+                }
+            }
+        }
     }
 
-    private fun publishMediaCard(pulsePlaying: Boolean) {
-        val latest = currentState.latest
-        val titleLine: String
-        val subtitleLine: String
-
-        if (!currentState.connected || latest == null) {
-            titleLine = if (currentState.connected) "Waiting for CGM data..." else "xDrip+ Web Service Offline"
-            subtitleLine = "Enable Local Web Services in xDrip+ [${currentTimeframe.label}]"
-        } else if (currentTimeframe == Timeframe.TWO_HOUR_SIMPLE) {
-            titleLine = ""
-            subtitleLine = ""
-        } else {
-            val valStr = currentState.formatValue(latest.sgvMgdl)
-            val arrow = currentState.directionArrow(latest.direction)
-            val delta = currentState.formatSignedDelta(latest.deltaMgdl)
-            val ageMin = max(0L, (System.currentTimeMillis() - latest.timestampMs) / 60_000L)
-
-            titleLine = "$valStr $arrow ($delta) • ${ageMin}m ago [${currentTimeframe.label}]"
-            subtitleLine = when (currentTimeframe) {
-                Timeframe.TWO_HOURS -> "2h Avg: ${currentState.stats2h.avgDisplay} • TIR: ${currentState.stats2h.tirPercent}% • GMI: ${currentState.stats2h.gmiPercent}"
-                Timeframe.FOUR_HOURS -> "4h Avg: ${currentState.stats4h.avgDisplay} • TIR: ${currentState.stats4h.tirPercent}% • GMI: ${currentState.stats4h.gmiPercent}"
-                Timeframe.TWENTY_FOUR_HOURS -> "3d TIR: ${currentState.tir3d}%  •  7d TIR: ${currentState.tir7d}%"
-                else -> ""
-            }
-        }
-
-        val bitmap = GlucoseGraphRenderer.render(currentState, currentTimeframe)
-        val metadata = MediaMetadataCompat.Builder()
-            .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, "xdrip_card_${System.currentTimeMillis()}")
-            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, titleLine)
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitleLine)
-            .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
-            .build()
-        mediaSession.setMetadata(metadata)
-
-        val actions = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
-                PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID
-
-        if (pulsePlaying) {
-            mediaSession.setPlaybackState(
-                PlaybackStateCompat.Builder().setActions(actions).setState(PlaybackStateCompat.STATE_PLAYING, 0L, 1.0f).build()
-            )
-            serviceScope.launch {
-                delay(350L)
-                mediaSession.setPlaybackState(
-                    PlaybackStateCompat.Builder().setActions(actions).setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f).build()
-                )
-            }
-        } else {
-            mediaSession.setPlaybackState(
-                PlaybackStateCompat.Builder().setActions(actions).setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f).build()
-            )
-        }
+    private suspend fun refreshAndPublish(claimCard: Boolean, forceFull: Boolean) {
+        currentState = XdripRepository.fetchDashboardState(forceFullRefresh = forceFull)
+        MediaCardPublisher.publish(mediaSession, serviceScope, currentState, currentTimeframe, pulsePlaying = claimCard, forceRender = claimCard)
+        notifyChildrenChanged("root")
     }
 
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot {
