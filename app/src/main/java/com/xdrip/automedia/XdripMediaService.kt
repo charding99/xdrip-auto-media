@@ -169,8 +169,31 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         return BrowserRoot("root", null)
     }
 
-    override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) =
-        result.sendResult(MediaBrowseBuilder.buildMenuItems(currentState))
+    override fun onLoadChildren(
+        parentId: String,
+        result: Result<MutableList<MediaBrowserCompat.MediaItem>>
+    ) {
+        if (currentState.connected && currentState.latest != null) {
+            result.sendResult(MediaBrowseBuilder.buildMenuItems(currentState))
+            return
+        }
+
+        // Detach so we can fetch live xDrip+ data before returning the list
+        result.detach()
+        serviceScope.launch {
+            currentState = XdripRepository.fetchDashboardState(forceFullRefresh = false)
+            MediaCardPublisher.publish(
+                mediaSession,
+                serviceScope,
+                currentState,
+                currentTimeframe,
+                pulsePlaying = false,
+                forceRender = false
+            )
+            result.sendResult(MediaBrowseBuilder.buildMenuItems(currentState))
+        }
+    }
+
 
     override fun onDestroy() {
         CarConnection(this).type.removeObserver(carConnectionObserver)
