@@ -34,7 +34,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
     private val xdripReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (isCarConnected) {
-                // Reset the 5m 10s timer immediately when xDrip+ pushes new data
                 startPollingLoop()
             }
         }
@@ -83,13 +82,16 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
         sessionToken = mediaSession.sessionToken
 
-        // Observe Android Auto connection state; stays asleep until connected
         CarConnection(this).type.observeForever(carConnectionObserver)
     }
 
     private fun enterActiveCarMode() {
         isCarConnected = true
-        startForeground(101, buildNotification())
+        try {
+            startForeground(101, buildNotification())
+        } catch (_: Exception) {
+            // Prevents ForegroundServiceStartNotAllowedException when Android Auto probes while locked
+        }
 
         if (!isReceiverRegistered) {
             val filter = IntentFilter().apply {
@@ -120,7 +122,10 @@ class XdripMediaService : MediaBrowserServiceCompat() {
             isReceiverRegistered = false
         }
 
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Exception) {
+        }
     }
 
     private fun createNotificationChannel() {
@@ -146,10 +151,9 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
                 val latestTs = currentState.latest?.timestampMs
                 val waitMs = if (latestTs != null && latestTs > 0L) {
-                    // Schedule next check for exact reading timestamp + 5m 10s (310,000 ms)
                     val targetMs = latestTs + 310_000L
                     val remaining = targetMs - System.currentTimeMillis()
-                    if (remaining > 5_000L) remaining else 60_000L // 60s retry if reading is overdue
+                    if (remaining > 5_000L) remaining else 60_000L
                 } else {
                     60_000L
                 }
