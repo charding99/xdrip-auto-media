@@ -11,21 +11,23 @@ object XdripRepository {
     private const val BASE_URL = "http://127.0.0.1:17580"
     private const val THIRTY_MIN_MS = 30L * 60_000L
 
+    private var cachedSettings: XdripSettings? = null
     private var last7dFetchMs: Long = 0L
     private var cachedTir3d: Int = 0
     private var cachedTir7d: Int = 0
 
     suspend fun fetchDashboardState(forceFullRefresh: Boolean = false): DashboardState = withContext(Dispatchers.IO) {
         try {
-            val statusJson = fetchUrl("$BASE_URL/status.json")
-            val settings = parseSettings(statusJson)
             val now = System.currentTimeMillis()
+            val settings = if (forceFullRefresh || cachedSettings == null) {
+                parseSettings(fetchUrl("$BASE_URL/status.json")).also { cachedSettings = it }
+            } else {
+                cachedSettings!!
+            }
 
-            // Refresh 7-day history (2016 readings) only every 30 minutes
             val need7dRefresh = forceFullRefresh || (now - last7dFetchMs >= THIRTY_MIN_MS) || last7dFetchMs == 0L
             val count = if (need7dRefresh) 2016 else 288
-            val sgvJson = fetchUrl("$BASE_URL/sgv.json?count=$count")
-            val readings = parseReadings(sgvJson)
+            val readings = parseReadings(fetchUrl("$BASE_URL/sgv.json?count=$count"))
 
             if (readings.isEmpty()) {
                 return@withContext DashboardState(connected = true, settings = settings)
@@ -48,7 +50,7 @@ object XdripRepository {
                 connected = true,
                 settings = settings,
                 latest = readings.first(),
-                readings7d = readings24h, // Graph only ever needs up to 24h
+                readings7d = readings24h,
                 stats2h = computeStats(readings24h.filter { now - it.timestampMs <= ms2h }, settings),
                 stats4h = computeStats(readings24h.filter { now - it.timestampMs <= ms4h }, settings),
                 stats24h = computeStats(readings24h, settings),
