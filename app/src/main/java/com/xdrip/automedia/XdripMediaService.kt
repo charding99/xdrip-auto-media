@@ -13,7 +13,9 @@ import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import androidx.car.app.connection.CarConnection
 import androidx.core.app.NotificationCompat
+import androidx.lifecycle.Observer
 import androidx.media.MediaBrowserServiceCompat
 import kotlinx.coroutines.*
 import kotlin.math.max
@@ -23,19 +25,30 @@ class XdripMediaService : MediaBrowserServiceCompat() {
     private lateinit var mediaSession: MediaSessionCompat
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var pollingJob: Job? = null
+    private var isCarConnected = false
+    private var isReceiverRegistered = false
 
     private var currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
     private var currentState = DashboardState()
 
     private val xdripReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            refreshData(claimCard = false)
+            if (isCarConnected) refreshData(claimCard = false)
+        }
+    }
+
+    private val carConnectionObserver = Observer<Int> { connectionState ->
+        val connected = connectionState == CarConnection.CONNECTION_TYPE_PROJECTION
+        if (connected && !isCarConnected) {
+            enterActiveCarMode()
+        } else if (!connected && isCarConnected) {
+            enterSleepMode()
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-        startForegroundNotification()
+        createNotificationChannel()
 
         mediaSession = MediaSessionCompat(this, "XdripAutoMediaSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
@@ -62,38 +75,65 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
         sessionToken = mediaSession.sessionToken
 
-        val filter = IntentFilter().apply {
-            addAction("com.eveningoutpost.dexdrip.BgEstimate")
-            addAction("com.eveningoutpost.dexdrip.NEW_DATA")
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(xdripReceiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            registerReceiver(xdripReceiver, filter)
+        // Observe Android Auto connection state; stays asleep until connected
+        CarConnection(this).type.observeForever(carConnectionObserver)
+    }
+
+    private fun enterActiveCarMode() {
+        isCarConnected = true
+        startForeground(101, buildNotification())
+
+        if (!isReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction("com.eveningoutpost.dexdrip.BgEstimate")
+                addAction("com.eveningoutpost.dexdrip.NEW_DATA")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(xdripReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                registerReceiver(xdripReceiver, filter)
+            }
+            isReceiverRegistered = true
         }
 
         startPollingLoop()
     }
 
-    private fun startForegroundNotification() {
-        val channelId = "xdrip_auto_media_channel"
+    private fun enterSleepMode() {
+        isCarConnected = false
+        pollingJob?.cancel()
+        pollingJob = null
+
+        if (isReceiverRegistered) {
+            try {
+                unregisterReceiver(xdripReceiver)
+            } catch (_: Exception) {
+            }
+            isReceiverRegistered = false
+        }
+
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun createNotificationChannel() {
         val mgr = getSystemService(NotificationManager::class.java)
         mgr.createNotificationChannel(
-            NotificationChannel(channelId, "xDrip Android Auto Sync", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel("xdrip_auto_media_channel", "xDrip Android Auto Sync", NotificationManager.IMPORTANCE_LOW)
         )
-        val notification: Notification = NotificationCompat.Builder(this, channelId)
+    }
+
+    private fun buildNotification(): Notification =
+        NotificationCompat.Builder(this, "xdrip_auto_media_channel")
             .setContentTitle("xDrip Auto Media Active")
             .setContentText("Syncing glucose graph to Android Auto")
             .setSmallIcon(R.drawable.ic_car_status)
             .setOngoing(true)
             .build()
-        startForeground(101, notification)
-    }
 
     private fun startPollingLoop() {
         pollingJob?.cancel()
         pollingJob = serviceScope.launch {
-            while (isActive) {
+            while (isActive && isCarConnected) {
                 refreshData(claimCard = false)
                 delay(60_000L)
             }
@@ -164,16 +204,18 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         }
     }
 
-    override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot =
-        BrowserRoot("root", null)
+    override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot {
+        if (!isCarConnected) enterActiveCarMode()
+        return BrowserRoot("root", null)
+    }
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) =
         result.sendResult(MediaBrowseBuilder.buildMenuItems(currentState))
 
     override fun onDestroy() {
-        pollingJob?.cancel()
+        CarConnection(this).type.removeObserver(carConnectionObserver)
+        enterSleepMode()
         serviceScope.cancel()
-        try { unregisterReceiver(xdripReceiver) } catch (_: Exception) {}
         mediaSession.release()
         super.onDestroy()
     }
