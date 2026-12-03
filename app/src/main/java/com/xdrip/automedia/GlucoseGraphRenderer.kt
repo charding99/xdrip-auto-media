@@ -4,7 +4,7 @@ import android.graphics.*
 
 object GlucoseGraphRenderer {
 
-    // internal const val SIZE = 600f
+    internal const val SIZE = 600f
     // internal const val BG_COLOR = 0xFF0E121A.toInt()       // Glare-free dark charcoal
     // internal const val CARD_COLOR = 0xFF171E2C.toInt()     // Subtle dark slate card
     // internal const val GREEN = 0xFF3FB950.toInt()          // Balanced natural green
