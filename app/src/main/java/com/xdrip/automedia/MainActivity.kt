@@ -15,7 +15,7 @@ import kotlinx.coroutines.*
 class MainActivity : AppCompatActivity() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var previewTimeframe = Timeframe.TWO_HOURS
+    private var previewTimeframe = Timeframe.LIVE
 
     private lateinit var statusText: TextView
     private lateinit var previewImage: ImageView
@@ -24,7 +24,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Start background media service immediately so Android Auto sees it
         val svcIntent = Intent(this, XdripMediaService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(svcIntent)
@@ -59,7 +58,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         modeButton = Button(this).apply {
-            text = "Preview Mode: 2h (Tap to Cycle)"
+            text = "Preview Mode: Live (Tap to Cycle)"
             setOnClickListener {
                 previewTimeframe = previewTimeframe.next()
                 text = "Preview Mode: ${previewTimeframe.label} (Tap to Cycle)"
