@@ -9,6 +9,17 @@ object MediaBrowseBuilder {
 
     private const val AUTHORITY = "content://com.xdrip.automedia.icons"
 
+    // Used by the small right-hand "For you" screen: static labels, custom icons, zero polling/offline risk
+    fun buildStaticMenuItems(): MutableList<MediaBrowserCompat.MediaItem> {
+        return mutableListOf(
+            buildItem("v3_2h_simple", "2h Simple • Current Reading & Graph", "Streamlined graph & readout", "LIVE"),
+            buildItem("v3_2h", "2-Hour Smooth Graph", "Live reading + 2h trend & stats", "2H"),
+            buildItem("v3_4h", "4-Hour Smooth Graph", "Live reading + 4h trend & stats", "4H"),
+            buildItem("v3_24h", "24-Hour Summary & Graph", "24h Avg, TIR %, GMI % + daily curve", "24H")
+        )
+    }
+
+    // Used by the larger left-hand screen: full live readings, averages, TIR %, and GMI %
     fun buildMenuItems(state: DashboardState): MutableList<MediaBrowserCompat.MediaItem> {
         val latest = state.latest
         val s2 = state.stats2h
@@ -26,10 +37,10 @@ object MediaBrowseBuilder {
         }
 
         return mutableListOf(
-            buildItem("v2_2h_simple", liveTitle, "2h Simple • Current Reading & Graph", "LIVE"),
-            buildItem("v2_2h", "2h: Avg ${s2.avgDisplay} • TIR ${s2.tirPercent}% • GMI ${s2.gmiPercent}", "2-Hour Smooth Graph", "2H"),
-            buildItem("v2_4h", "4h: Avg ${s4.avgDisplay} • TIR ${s4.tirPercent}% • GMI ${s4.gmiPercent}", "4-Hour Smooth Graph", "4H"),
-            buildItem("v2_24h", "24h: TIR ${s24.tirPercent}% • GMI ${s24.gmiPercent} • 7d ${state.tir7d}%", "24h Avg: ${s24.avgDisplay} • 3d TIR: ${state.tir3d}%", "24H")
+            buildItem("v3_2h_simple", liveTitle, "2h Simple • Current Reading & Graph", "LIVE"),
+            buildItem("v3_2h", "2h: Avg ${s2.avgDisplay} • TIR ${s2.tirPercent}% • GMI ${s2.gmiPercent}", "2-Hour Smooth Graph", "2H"),
+            buildItem("v3_4h", "4h: Avg ${s4.avgDisplay} • TIR ${s4.tirPercent}% • GMI ${s4.gmiPercent}", "4-Hour Smooth Graph", "4H"),
+            buildItem("v3_24h", "24h: TIR ${s24.tirPercent}% • GMI ${s24.gmiPercent} • 7d ${state.tir7d}%", "24h Avg: ${s24.avgDisplay} • 3d TIR: ${state.tir3d}%", "24H")
         )
     }
 
