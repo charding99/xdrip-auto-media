@@ -15,6 +15,7 @@ object XdripRepository {
     private var last7dFetchMs: Long = 0L
     private var cachedTir3d: Int = 0
     private var cachedTir7d: Int = 0
+    var lastGoodState: DashboardState? = null
 
     suspend fun fetchDashboardState(forceFullRefresh: Boolean = false): DashboardState = withContext(Dispatchers.IO) {
         try {
@@ -46,7 +47,7 @@ object XdripRepository {
             val ms24h = 24L * 3600_000L
             val readings24h = readings.filter { now - it.timestampMs <= ms24h }
 
-            DashboardState(
+            val state = DashboardState(
                 connected = true,
                 settings = settings,
                 latest = readings.first(),
@@ -57,6 +58,8 @@ object XdripRepository {
                 tir3d = cachedTir3d,
                 tir7d = cachedTir7d
             )
+            lastGoodState = state
+            state
         } catch (e: Exception) {
             DashboardState(connected = false)
         }
