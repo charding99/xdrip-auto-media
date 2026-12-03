@@ -25,7 +25,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var pollingJob: Job? = null
 
-    private var currentTimeframe = Timeframe.LIVE
+    private var currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
     private var currentState = DashboardState()
 
     private val xdripReceiver = object : BroadcastReceiver() {
@@ -55,7 +55,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
                     when (mediaId) {
-                        "mode_live" -> currentTimeframe = Timeframe.LIVE
+                        "mode_2h_simple" -> currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
                         "mode_2h" -> currentTimeframe = Timeframe.TWO_HOURS
                         "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
                         "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
@@ -126,8 +126,8 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         if (!currentState.connected || latest == null) {
             titleLine = if (currentState.connected) "Waiting for CGM data..." else "xDrip+ Web Service Offline"
             subtitleLine = "Enable Local Web Services in xDrip+ [${currentTimeframe.label}]"
-        } else if (currentTimeframe == Timeframe.LIVE) {
-            // Hide both bottom white text lines on the starting screen
+        } else if (currentTimeframe == Timeframe.TWO_HOUR_SIMPLE) {
+            // Hide both bottom white text lines on the default 2h Simple screen
             titleLine = ""
             subtitleLine = ""
         } else {
@@ -201,9 +201,9 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         result: Result<MutableList<MediaBrowserCompat.MediaItem>>
     ) {
         val items = mutableListOf(
-            buildBrowseItem("mode_live", "Live Clean View (Default)", "Large readout + smooth graph without bottom text"),
-            buildBrowseItem("mode_2h", "2-Hour Smooth Graph", "Live reading + 2h CGM trend"),
-            buildBrowseItem("mode_4h", "4-Hour Smooth Graph", "Live reading + 4h CGM trend"),
+            buildBrowseItem("mode_2h_simple", "2h Simple (Default)", "Readout + 2h graph without bottom text"),
+            buildBrowseItem("mode_2h", "2-Hour Smooth Graph", "Live reading + 2h CGM trend & stats"),
+            buildBrowseItem("mode_4h", "4-Hour Smooth Graph", "Live reading + 4h CGM trend & stats"),
             buildBrowseItem("mode_24h", "24-Hour Summary & Graph", "24h Avg, TIR %, GMI % + daily curve")
         )
         result.sendResult(items)
