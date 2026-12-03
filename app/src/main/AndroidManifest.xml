@@ -38,5 +38,10 @@
             </intent-filter>
         </service>
 
+        <provider
+            android:name=".IconContentProvider"
+            android:authorities="com.xdrip.automedia.icons"
+            android:exported="true" />
+
     </application>
 </manifest>
