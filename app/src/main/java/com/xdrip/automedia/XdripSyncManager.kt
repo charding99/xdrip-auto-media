@@ -20,6 +20,7 @@ class XdripSyncManager(
 ) {
     private var pollingJob: Job? = null
     private var ageTickerJob: Job? = null
+    private var stopServiceJob: Job? = null
     private var isActiveMode = false
     private var isReceiverRegistered = false
     private var lastFetchAttemptMs = 0L
@@ -49,6 +50,9 @@ class XdripSyncManager(
     }
 
     fun enterActiveMode() {
+        stopServiceJob?.cancel()
+        stopServiceJob = null
+
         if (isActiveMode) return
         isActiveMode = true
         consecutiveFailures = 0
@@ -75,8 +79,7 @@ class XdripSyncManager(
         startAgeTicker()
     }
 
-    fun enterSleepMode() {
-        if (!isActiveMode) return
+    fun enterSleepMode(stopServiceAfterDelay: Boolean = true) {
         isActiveMode = false
         pollingJob?.cancel()
         pollingJob = null
@@ -88,6 +91,16 @@ class XdripSyncManager(
             isReceiverRegistered = false
         }
         try { service.stopForeground(Service.STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+
+        if (stopServiceAfterDelay) {
+            stopServiceJob?.cancel()
+            stopServiceJob = scope.launch {
+                delay(15_000L)
+                if (!isActiveMode) {
+                    service.stopSelf()
+                }
+            }
+        }
     }
 
     fun resolveCachedState(): DashboardState {
