@@ -37,7 +37,7 @@ object MediaCardPublisher {
         if (!state.connected || latest == null) {
             titleLine = if (state.connected) "Waiting for CGM data..." else "xDrip+ Web Service Offline"
             subtitleLine = "Enable Local Web Services in xDrip+ [${timeframe.label}]"
-        } else if (timeframe == Timeframe.TWO_HOUR_SIMPLE) {
+        } else if (timeframe == Timeframe.TWO_HOUR_SIMPLE || timeframe == Timeframe.TWO_HOUR_COMPACT) {
             titleLine = ""
             subtitleLine = ""
         } else {
