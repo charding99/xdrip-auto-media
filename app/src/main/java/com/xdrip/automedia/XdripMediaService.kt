@@ -34,7 +34,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
     private val xdripReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (!isCarConnected) return
-            // Debounce back-to-back BgEstimate + NEW_DATA intents within 2 seconds
             if (System.currentTimeMillis() - lastFetchAttemptMs < 2_000L) return
             consecutiveFailures = 0
             startPollingLoop()
@@ -74,6 +73,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
                     when (mediaId) {
                         "v3_2h_simple", "v2_2h_simple", "mode_2h_simple" -> currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
+                        "v3_2h_compact" -> currentTimeframe = Timeframe.TWO_HOUR_COMPACT
                         "v3_2h", "v2_2h", "mode_2h" -> currentTimeframe = Timeframe.TWO_HOURS
                         "v3_4h", "v2_4h", "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
                         "v3_24h", "v2_24h", "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
@@ -150,9 +150,9 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         if (!currentState.connected || currentState.latest == null) {
             consecutiveFailures++
             return when {
-                consecutiveFailures == 1 -> 60_000L   // 1 min on first miss
-                consecutiveFailures == 2 -> 120_000L  // 2 min on second miss
-                else -> 300_000L                      // 5 min cap while offline
+                consecutiveFailures == 1 -> 60_000L
+                consecutiveFailures == 2 -> 120_000L
+                else -> 300_000L
             }
         }
         consecutiveFailures = 0
@@ -185,7 +185,6 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         val isSuggestedOrRecent = rootHints?.getBoolean(BrowserRoot.EXTRA_SUGGESTED, false) == true ||
                 rootHints?.getBoolean(BrowserRoot.EXTRA_RECENT, false) == true
 
-        // Never start background polling from onGetRoot(); CarConnection manages active car state
         return if (isSuggestedOrRecent) BrowserRoot("suggested_root", null) else BrowserRoot("root", null)
     }
 
