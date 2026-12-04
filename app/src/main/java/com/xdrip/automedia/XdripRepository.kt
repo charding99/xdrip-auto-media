@@ -1,6 +1,8 @@
 package com.xdrip.automedia
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -11,57 +13,68 @@ object XdripRepository {
     private const val BASE_URL = "http://127.0.0.1:17580"
     private const val THIRTY_MIN_MS = 30L * 60_000L
 
+    private val fetchMutex = Mutex()
+    private var lastFetchCompletedMs: Long = 0L
+
     private var cachedSettings: XdripSettings? = null
     private var last7dFetchMs: Long = 0L
     private var cachedTir3d: Int = 0
     private var cachedTir7d: Int = 0
     var lastGoodState: DashboardState? = null
 
-    suspend fun fetchDashboardState(forceFullRefresh: Boolean = false): DashboardState = withContext(Dispatchers.IO) {
-        try {
-            val now = System.currentTimeMillis()
-            val settings = if (forceFullRefresh || cachedSettings == null) {
-                parseSettings(fetchUrl("$BASE_URL/status.json")).also { cachedSettings = it }
-            } else {
-                cachedSettings!!
+    suspend fun fetchDashboardState(forceFullRefresh: Boolean = false): DashboardState = fetchMutex.withLock {
+        val now = System.currentTimeMillis()
+        // If another caller just completed a fetch within the last 3 seconds, reuse it
+        if (!forceFullRefresh && (now - lastFetchCompletedMs) < 3_000L && lastGoodState != null) {
+            return@withLock lastGoodState!!
+        }
+
+        withContext(Dispatchers.IO) {
+            try {
+                val settings = if (forceFullRefresh || cachedSettings == null) {
+                    parseSettings(fetchUrl("$BASE_URL/status.json")).also { cachedSettings = it }
+                } else {
+                    cachedSettings!!
+                }
+
+                val need7dRefresh = forceFullRefresh || (now - last7dFetchMs >= THIRTY_MIN_MS) || last7dFetchMs == 0L
+                val count = if (need7dRefresh) 2016 else 288
+                val readings = parseReadings(fetchUrl("$BASE_URL/sgv.json?count=$count"))
+
+                if (readings.isEmpty()) {
+                    return@withContext DashboardState(connected = true, settings = settings)
+                }
+
+                if (need7dRefresh) {
+                    val ms3d = 3L * 24L * 3600_000L
+                    val ms7d = 7L * 24L * 3600_000L
+                    cachedTir3d = computeTir(readings.filter { now - it.timestampMs <= ms3d }, settings)
+                    cachedTir7d = computeTir(readings.filter { now - it.timestampMs <= ms7d }, settings)
+                    last7dFetchMs = now
+                }
+
+                val ms2h = 2L * 3600_000L
+                val ms4h = 4L * 3600_000L
+                val ms24h = 24L * 3600_000L
+                val readings24h = readings.filter { now - it.timestampMs <= ms24h }
+
+                val state = DashboardState(
+                    connected = true,
+                    settings = settings,
+                    latest = readings.first(),
+                    readings7d = readings24h,
+                    stats2h = computeStats(readings24h.filter { now - it.timestampMs <= ms2h }, settings),
+                    stats4h = computeStats(readings24h.filter { now - it.timestampMs <= ms4h }, settings),
+                    stats24h = computeStats(readings24h, settings),
+                    tir3d = cachedTir3d,
+                    tir7d = cachedTir7d
+                )
+                lastGoodState = state
+                lastFetchCompletedMs = System.currentTimeMillis()
+                state
+            } catch (e: Exception) {
+                DashboardState(connected = false)
             }
-
-            val need7dRefresh = forceFullRefresh || (now - last7dFetchMs >= THIRTY_MIN_MS) || last7dFetchMs == 0L
-            val count = if (need7dRefresh) 2016 else 288
-            val readings = parseReadings(fetchUrl("$BASE_URL/sgv.json?count=$count"))
-
-            if (readings.isEmpty()) {
-                return@withContext DashboardState(connected = true, settings = settings)
-            }
-
-            if (need7dRefresh) {
-                val ms3d = 3L * 24L * 3600_000L
-                val ms7d = 7L * 24L * 3600_000L
-                cachedTir3d = computeTir(readings.filter { now - it.timestampMs <= ms3d }, settings)
-                cachedTir7d = computeTir(readings.filter { now - it.timestampMs <= ms7d }, settings)
-                last7dFetchMs = now
-            }
-
-            val ms2h = 2L * 3600_000L
-            val ms4h = 4L * 3600_000L
-            val ms24h = 24L * 3600_000L
-            val readings24h = readings.filter { now - it.timestampMs <= ms24h }
-
-            val state = DashboardState(
-                connected = true,
-                settings = settings,
-                latest = readings.first(),
-                readings7d = readings24h,
-                stats2h = computeStats(readings24h.filter { now - it.timestampMs <= ms2h }, settings),
-                stats4h = computeStats(readings24h.filter { now - it.timestampMs <= ms4h }, settings),
-                stats24h = computeStats(readings24h, settings),
-                tir3d = cachedTir3d,
-                tir7d = cachedTir7d
-            )
-            lastGoodState = state
-            state
-        } catch (e: Exception) {
-            DashboardState(connected = false)
         }
     }
 
