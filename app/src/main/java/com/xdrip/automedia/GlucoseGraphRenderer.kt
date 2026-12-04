@@ -20,6 +20,12 @@ object GlucoseGraphRenderer {
         val canvas = Canvas(bitmap)
         canvas.drawColor(BG_COLOR)
 
+        if (timeframe == Timeframe.TWO_HOUR_COMPACT) {
+            renderCompact2to1(canvas, state)
+            return bitmap
+        }
+
+        // Standard full-height 600x600 layout for 2h Simple, 2h, 4h, and 24h
         val pad = 16f
         val topZoneBottom = SIZE * 0.35f
         val graphZoneTop = topZoneBottom + 10f
@@ -30,21 +36,82 @@ object GlucoseGraphRenderer {
         canvas.drawRoundRect(RectF(pad, graphZoneTop, SIZE - pad, SIZE - pad), 20f, 20f, cardPaint)
 
         if (!state.connected || state.latest == null) {
-            drawWaitingState(canvas, state.connected)
+            drawWaitingState(canvas, state.connected, SIZE / 2f)
             return bitmap
         }
 
         if (timeframe == Timeframe.TWENTY_FOUR_HOURS) {
             draw24hHeader(canvas, state, pad, topZoneBottom)
         } else {
-            drawLiveHeader(canvas, state, timeframe, pad, topZoneBottom)
+            drawCurrentReadoutHeader(canvas, state, timeframe, pad, topZoneBottom)
         }
 
         GlucoseCurvePainter.drawSmoothGraph(canvas, state, timeframe, pad, graphZoneTop, SIZE - pad)
         return bitmap
     }
 
-    private fun drawWaitingState(canvas: Canvas, connected: Boolean) {
+    // 2:1 centered safe-zone layout (y = 145..445) for short stacked Coolwalk media cards
+    private fun renderCompact2to1(canvas: Canvas, state: DashboardState) {
+        val pad = 16f
+        val safeTop = 145f
+        val safeBottom = 445f
+        val headerBottom = safeTop + 66f
+        val graphTop = headerBottom + 8f
+
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD_COLOR }
+        canvas.drawRoundRect(RectF(pad, safeTop, SIZE - pad, headerBottom), 16f, 16f, cardPaint)
+        canvas.drawRoundRect(RectF(pad, graphTop, SIZE - pad, safeBottom), 16f, 16f, cardPaint)
+
+        if (!state.connected || state.latest == null) {
+            drawWaitingState(canvas, state.connected, (safeTop + safeBottom) / 2f)
+            return
+        }
+
+        val latest = state.latest
+        val statusColor = colorForGlucose(latest.sgvMgdl, state.settings)
+        val baselineY = safeTop + 47f
+
+        val valueText = state.formatValue(latest.sgvMgdl)
+        val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = statusColor
+            textSize = 48f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val valX = pad + 18f
+        canvas.drawText(valueText, valX, baselineY, valPaint)
+        val valWidth = valPaint.measureText(valueText)
+
+        val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = statusColor
+            textSize = 34f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val arrowStr = state.directionArrow(latest.direction)
+        val arrowX = valX + valWidth + 10f
+        canvas.drawText(arrowStr, arrowX, baselineY - 2f, infoPaint)
+
+        val deltaText = state.formatSignedDelta(latest.deltaMgdl)
+        val deltaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = TEXT_PRIMARY
+            textSize = 26f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText(deltaText, arrowX + infoPaint.measureText(arrowStr) + 10f, baselineY - 3f, deltaPaint)
+
+        val ageMinutes = max(0L, (System.currentTimeMillis() - latest.timestampMs) / 60_000L)
+        val isStale = ageMinutes > 10
+        val rightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isStale) RED else TEXT_MUTED
+            textSize = 21f
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText("${ageMinutes}m ago • 2h Compact", SIZE - pad - 18f, baselineY - 5f, rightPaint)
+
+        GlucoseCurvePainter.drawSmoothGraph(canvas, state, Timeframe.TWO_HOUR_COMPACT, pad, graphTop, safeBottom)
+    }
+
+    private fun drawWaitingState(canvas: Canvas, connected: Boolean, centerY: Float) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = TEXT_MUTED
             textSize = 28f
@@ -52,10 +119,10 @@ object GlucoseGraphRenderer {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val msg = if (connected) "Waiting for CGM readings..." else "xDrip+ Web Service Offline"
-        canvas.drawText(msg, SIZE / 2f, SIZE / 2f, paint)
+        canvas.drawText(msg, SIZE / 2f, centerY, paint)
     }
 
-    private fun drawLiveHeader(
+    private fun drawCurrentReadoutHeader(
         canvas: Canvas,
         state: DashboardState,
         timeframe: Timeframe,
