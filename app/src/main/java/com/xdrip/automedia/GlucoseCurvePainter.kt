@@ -22,10 +22,11 @@ object GlucoseCurvePainter {
             .filter { it.timestampMs in startMs..now }
             .sortedBy { it.timestampMs }
 
+        val isCompact = timeframe == Timeframe.TWO_HOUR_COMPACT
         val plotLeft = pad + 64f
         val plotRight = GlucoseGraphRenderer.SIZE - pad - 24f
-        val plotTop = top + 28f
-        val plotBottom = bottom - 44f
+        val plotTop = top + (if (isCompact) 14f else 28f)
+        val plotBottom = bottom - (if (isCompact) 30f else 44f)
         val plotW = plotRight - plotLeft
         val plotH = plotBottom - plotTop
 
@@ -73,22 +74,24 @@ object GlucoseCurvePainter {
         // Very Light Grey Y-Axis Labels
         val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = GlucoseGraphRenderer.TEXT_MUTED
-            textSize = 20f
+            textSize = if (isCompact) 18f else 20f
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText(state.formatValue(highThresh), plotLeft - 10f, yHigh + 7f, axisPaint)
-        canvas.drawText(state.formatValue(lowThresh), plotLeft - 10f, yLow + 7f, axisPaint)
+        canvas.drawText(state.formatValue(highThresh), plotLeft - 10f, yHigh + 6f, axisPaint)
+        canvas.drawText(state.formatValue(lowThresh), plotLeft - 10f, yLow + 6f, axisPaint)
 
         // Very Light Grey X-Axis Time Ticks
         val xTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = GlucoseGraphRenderer.TEXT_MUTED
-            textSize = 20f
+            textSize = if (isCompact) 17f else 20f
         }
         val labels = when (timeframe) {
-            Timeframe.TWO_HOUR_SIMPLE, Timeframe.TWO_HOURS -> listOf("-2h", "-1h 20m", "-40m", "Now")
+            Timeframe.TWO_HOUR_SIMPLE, Timeframe.TWO_HOUR_COMPACT, Timeframe.TWO_HOURS ->
+                listOf("-2h", "-1h 20m", "-40m", "Now")
             Timeframe.FOUR_HOURS -> listOf("-4h", "-2h 40m", "-1h 20m", "Now")
             Timeframe.TWENTY_FOUR_HOURS -> listOf("-24h", "-16h", "-8h", "Now")
         }
+        val tickY = bottom - (if (isCompact) 8f else 14f)
         for (i in 0..3) {
             val tickX = plotLeft + (plotW / 3f) * i
             xTickPaint.textAlign = when (i) {
@@ -96,7 +99,7 @@ object GlucoseCurvePainter {
                 3 -> Paint.Align.RIGHT
                 else -> Paint.Align.CENTER
             }
-            canvas.drawText(labels[i], tickX, bottom - 14f, xTickPaint)
+            canvas.drawText(labels[i], tickX, tickY, xTickPaint)
         }
 
         if (points.isEmpty()) return
@@ -114,7 +117,11 @@ object GlucoseCurvePainter {
         if (currentSeg.isNotEmpty()) segments.add(currentSeg)
 
         // Slightly larger smooth curve + soft outer halo (Zero intermediate dots)
-        val strokeW = if (timeframe == Timeframe.TWENTY_FOUR_HOURS) 5.0f else 6.8f
+        val strokeW = when {
+            isCompact -> 5.8f
+            timeframe == Timeframe.TWENTY_FOUR_HOURS -> 5.0f
+            else -> 6.8f
+        }
         val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = strokeW * 1.9f
@@ -173,7 +180,7 @@ object GlucoseCurvePainter {
         val nowX = mapX(lastPt.timestampMs)
         val nowY = mapY(lastPt.sgvMgdl)
 
-        canvas.drawCircle(nowX, nowY, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x44D8DEE9 })
-        canvas.drawCircle(nowX, nowY, 7.0f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD8DEE9.toInt() })
+        canvas.drawCircle(nowX, nowY, 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x44D8DEE9 })
+        canvas.drawCircle(nowX, nowY, 6.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD8DEE9.toInt() })
     }
 }
