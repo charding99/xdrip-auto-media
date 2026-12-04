@@ -20,7 +20,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
         if (connectionState == CarConnection.CONNECTION_TYPE_PROJECTION) {
             syncManager.enterActiveMode()
         } else {
-            syncManager.enterSleepMode()
+            syncManager.enterSleepMode(stopServiceAfterDelay = true)
         }
     }
 
@@ -61,11 +61,11 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
                     when (mediaId) {
-                        "v3_2h_simple", "v2_2h_simple", "mode_2h_simple" -> currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
-                        "v3_2h_compact" -> currentTimeframe = Timeframe.TWO_HOUR_COMPACT
-                        "v3_2h", "v2_2h", "mode_2h" -> currentTimeframe = Timeframe.TWO_HOURS
-                        "v3_4h", "v2_4h", "mode_4h" -> currentTimeframe = Timeframe.FOUR_HOURS
-                        "v3_24h", "v2_24h", "mode_24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
+                        "2h_simple" -> currentTimeframe = Timeframe.TWO_HOUR_SIMPLE
+                        "2h_compact" -> currentTimeframe = Timeframe.TWO_HOUR_COMPACT
+                        "2h" -> currentTimeframe = Timeframe.TWO_HOURS
+                        "4h" -> currentTimeframe = Timeframe.FOUR_HOURS
+                        "24h" -> currentTimeframe = Timeframe.TWENTY_FOUR_HOURS
                     }
                     val state = syncManager.resolveCachedState()
                     if (state.connected && state.latest != null) {
@@ -109,7 +109,7 @@ class XdripMediaService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         CarConnection(this).type.removeObserver(carConnectionObserver)
-        syncManager.enterSleepMode()
+        syncManager.enterSleepMode(stopServiceAfterDelay = false)
         serviceScope.cancel()
         mediaSession.release()
         super.onDestroy()
