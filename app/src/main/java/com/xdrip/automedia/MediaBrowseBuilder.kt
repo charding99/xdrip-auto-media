@@ -26,11 +26,11 @@ object MediaBrowseBuilder {
         }
 
         return mutableListOf(
-            buildItem("v3_2h_simple", "2h Simple", liveSubtitle, "LIVE"),
-            buildItem("v3_2h_compact", "2h Compact", "Stacked split-screen graph (2:1)", "2:1"),
-            buildItem("v3_2h", "2-Hour Graph and Stats", "Avg ${s2.avgDisplay} \u2022 TIR ${s2.tirPercent}% \u2022 GMI ${s2.gmiPercent}", "2H"),
-            buildItem("v3_4h", "4-Hour Graph and Stats", "Avg ${s4.avgDisplay} \u2022 TIR ${s4.tirPercent}% \u2022 GMI ${s4.gmiPercent}", "4H"),
-            buildItem("v3_24h", "24-Hour Graph and Stats", "Avg ${s24.avgDisplay} \u2022 TIR ${s24.tirPercent}% \u2022 GMI ${s24.gmiPercent} \u2022 7d ${state.tir7d}%", "24H")
+            buildItem("2h_simple", "2h Simple", liveSubtitle, "LIVE"),
+            buildItem("2h_compact", "2h Compact", "Stacked split-screen graph (2:1)", "2:1"),
+            buildItem("2h", "2-Hour Graph and Stats", "Avg ${s2.avgDisplay} \u2022 TIR ${s2.tirPercent}% \u2022 GMI ${s2.gmiPercent}", "2H"),
+            buildItem("4h", "4-Hour Graph and Stats", "Avg ${s4.avgDisplay} \u2022 TIR ${s4.tirPercent}% \u2022 GMI ${s4.gmiPercent}", "4H"),
+            buildItem("24h", "24-Hour Graph and Stats", "Avg ${s24.avgDisplay} \u2022 TIR ${s24.tirPercent}% \u2022 GMI ${s24.gmiPercent} \u2022 7d ${state.tir7d}%", "24H")
         )
     }
 
